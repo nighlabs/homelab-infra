@@ -13,6 +13,63 @@ and private-range ASNs are fine.
 
 ---
 
+## 2026-12-30 — Security upgrades rolled out by Flux alone: Calico, cert-manager, ESO, NGF
+
+**Related:** PR #31 (Python toolchain) · PR #32 (`27ab0f5`) · artifact `latest@sha256:…439385e5102b`
+
+First multi-component upgrade delivered purely by merge → CI sign → Flux, with
+no manual reconcile and no `kubectl` or Helm writes during the rollout.
+
+| Component | From | To | Main reason |
+|---|---|---|---|
+| Calico | 3.32.1 | 3.32.4 | CVE-2026-129109 (critical container escape via the FlexVolume driver), CVE-2026-16789 |
+| cert-manager | 1.21.1 | 1.21.4 | two medium advisories; compromised root CA dropped from the image |
+| ESO | 2.11.0 | 3.0.0 | GHSA-wqhx-484h-p4r2, GHSA-ghx2-3pvr-6px5 and others |
+| Gateway API CRDs | 1.5.1 | 1.7.0 | required by NGF 2.9 |
+| NGF | 2.6.7 | 2.9.2 | CVE-2026-66362, five CVEs fixed in 2.9.2, nginx 1.31.11 |
+
+**Timeline (EST):**
+
+| Time | Event |
+|---|---|
+| 10:16:14 | PR merged |
+| 10:16:40 | artifact signed and published |
+| 10:18:57 | Flux picked it up on its own 10-minute poll |
+| 10:19:17 | `crds` tier Ready |
+| 10:20:26 | all four HelmReleases upgraded, first attempt, no remediation |
+| 10:20:33 | every tier Ready |
+| 10:21:08 | Calico fully rolled, `tigerastatus` all Available |
+
+**Outage: one, ~43 s** (10:20:14 to 10:20:57), measured by an HTTPS probe
+through the LoadBalancer IP about once a second. It matches the `calico-node`
+restart; the NGF data-plane swap caused no failed probe.
+
+**Verified after:** all pods Ready with no new restarts; BGP session
+`Established`; Gateway `Programmed`, HTTPS with a valid chain; both
+ClusterIssuers and the wildcard Ready; a forced ESO sync of the Cloudflare token
+succeeded under 3.0.0, still `Merge` with no ownerReference. **Not tested:** a
+fresh PVC on Ceph, and a new DNS-01 issuance.
+
+**Findings:**
+
+1. **`infrastructure` goes Ready before Calico has rolled.** It did so at
+   10:20:26, during the outage and 42 s before Calico was healthy. The
+   HelmRelease only covers the operator; the operator rolls `calico-node`
+   afterwards, where Flux's `wait` can't see it. Same class of gap as the
+   ceph-csi driver pods.
+2. **Dependabot covered one alert package of four.** #29 bumped only
+   `aiohttp`; `certifi` (critical), `oauthlib` and `multidict` needed a manual
+   lock update.
+3. **There is no Renovate config in the repo**, though comments and
+   `architecture.md` describe Renovate as bumping these pins. Nothing announces
+   new cluster component versions, which is how they fell this far behind.
+
+**Still owed:** k3s 1.36.8 (needs a re-provision, so it pairs with the owed
+from-scratch `site.yml`); ceph-csi-operator 1.0.5; flux-operator; a Renovate
+config.
+
+---
+
 ## 2026-10-05 — ESO live on `testnode`: stores Ready, Merge onto the seeded Secrets, flood gate observed
 
 **Related:** [ADR-0038](decisions/0038-three-vaults-platform-secrets-seed-and-sync.md) ·
