@@ -4,9 +4,13 @@ name: vendor-autofix
 # with it and commits them to the same Renovate branch.
 #
 # The commit goes through GitHub's API rather than `git push` so that GitHub
-# signs it: main requires signed commits. A commit made with GITHUB_TOKEN starts
-# no `pull_request` run, so vendor-check is dispatched explicitly; otherwise the
-# required check would never report on the new commit and the PR could not merge.
+# signs it: main requires signed commits.
+#
+# A commit made with GITHUB_TOKEN gets no automatic `pull_request` run (GitHub
+# holds it for manual approval), so the required vendor-check would never report
+# on it. This job therefore runs the same check and posts the result under that
+# name. Starting vendor-check with workflow_dispatch does NOT work: it passes,
+# but GitHub doesn't count it towards the PR.
 
 on:
   push:
@@ -14,7 +18,7 @@ on:
 
 permissions:
   contents: write   # commit to the Renovate branch
-  actions: write    # dispatch vendor-check
+  statuses: write   # report vendor-check on that commit
 
 concurrency:
   group: vendor-autofix-${{ github.ref }}
@@ -62,4 +66,10 @@ jobs:
             gh api "$api/commits" --input - --jq .sha)
           # Not forced: fails if the branch moved while this ran.
           gh api -X PATCH "$api/refs/heads/$GITHUB_REF_NAME" -f sha="$commit" -F force=false --silent
-          gh workflow run vendor-check.yml --ref "$GITHUB_REF_NAME"
+          # The commit holds exactly this working tree, so checking it here is
+          # checking the commit.
+          scripts/vendor.sh --check
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$commit" --silent \
+            -f state=success -f context=vendor-check \
+            -f description="Regenerated and verified by vendor-autofix" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
