@@ -16,6 +16,7 @@ spec:
   # crds/gateway-api/crds.yaml is regenerated at this same ref, in the same
   # commit (see that file's header).
   ref:
+    # renovate: datasource=github-releases depName=nginx-gateway-fabric packageName=nginx/nginx-gateway-fabric extractVersion=^v(?<version>.+)$
     tag: "2.9.2"
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip

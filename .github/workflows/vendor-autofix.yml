@@ -1,0 +1,65 @@
+name: vendor-autofix
+
+# Renovate only changes a version. This regenerates the vendored files that go
+# with it and commits them to the same Renovate branch.
+#
+# The commit goes through GitHub's API rather than `git push` so that GitHub
+# signs it: main requires signed commits. A commit made with GITHUB_TOKEN starts
+# no `pull_request` run, so vendor-check is dispatched explicitly; otherwise the
+# required check would never report on the new commit and the PR could not merge.
+
+on:
+  push:
+    branches: ['renovate/**']
+
+permissions:
+  contents: write   # commit to the Renovate branch
+  actions: write    # dispatch vendor-check
+
+concurrency:
+  group: vendor-autofix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  autofix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Regenerate vendored files
+        run: scripts/vendor.sh
+
+      - name: Commit the result
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nothing to regenerate."
+            exit 0
+          fi
+          git diff --cached --stat
+          api="repos/$GITHUB_REPOSITORY/git"
+          echo '[]' > "$RUNNER_TEMP/tree.json"
+          git diff --cached --name-only --diff-filter=AM > "$RUNNER_TEMP/files"
+          while IFS= read -r f; do
+            base64 -w0 "$f" > "$RUNNER_TEMP/b64"
+            sha=$(jq -n --rawfile c "$RUNNER_TEMP/b64" '{encoding:"base64",content:$c}' |
+              gh api "$api/blobs" --input - --jq .sha)
+            jq --arg p "$f" --arg s "$sha" \
+              '. + [{path:$p,mode:"100644",type:"blob",sha:$s}]' \
+              "$RUNNER_TEMP/tree.json" > "$RUNNER_TEMP/t" && mv "$RUNNER_TEMP/t" "$RUNNER_TEMP/tree.json"
+          done < "$RUNNER_TEMP/files"
+          tree=$(jq --arg b "$(git rev-parse 'HEAD^{tree}')" '{base_tree:$b,tree:.}' "$RUNNER_TEMP/tree.json" |
+            gh api "$api/trees" --input - --jq .sha)
+          commit=$(jq -n --arg t "$tree" --arg p "$GITHUB_SHA" \
+            '{message:"Regenerate vendored files",tree:$t,parents:[$p]}' |
+            gh api "$api/commits" --input - --jq .sha)
+          # Not forced: fails if the branch moved while this ran.
+          gh api -X PATCH "$api/refs/heads/$GITHUB_REF_NAME" -f sha="$commit" -F force=false --silent
+          gh workflow run vendor-check.yml --ref "$GITHUB_REF_NAME"
