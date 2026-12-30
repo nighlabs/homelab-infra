@@ -127,6 +127,12 @@ rules, not history.
   is the *seed* for a fresh node; a long-running node drifts within the minor.
   That's expected, not drift. Re-verify with `ls /opt/extensions/k3s/`,
   `ls -la /etc/extensions/`, `journalctl -u systemd-sysupdate | grep k3s`.
+- **`k3s-sysext-download.service` must gate on `/etc/extensions/k3s.raw`, never
+  on the seed version's file.** sysupdate keeps three images and deletes the
+  seed after three newer patches; a gate on that file then re-downloads the seed
+  at the next boot and silently downgrades k3s, while sysupdate logs "No update
+  needed" because the newest image is still on disk. The version that is
+  *running* is `kubectl get nodes`, not the newest file in `/opt/extensions/k3s/`.
 - **If the seed version falls outside the sysupdate `MatchPattern`, the node
   boots the right k3s and then silently never updates.** Preflight asserts
   minor ⊂ version on both the derived and override paths for exactly this.

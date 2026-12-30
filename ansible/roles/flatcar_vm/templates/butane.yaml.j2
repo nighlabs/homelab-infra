@@ -128,8 +128,8 @@ systemd:
       enabled: true
     # First-boot (and post-rebuild) download of the k3s sysext from the REAL
     # ROOT, where the static network is up — Ignition can't fetch it in the
-    # initramfs (no DHCP). Idempotent: the Condition skips it once the .raw is
-    # present, so reboots merge the cached image early and start k3s via the
+    # initramfs (no DHCP). Idempotent: the Condition skips it once a k3s image is
+    # active, so reboots merge the cached image early and start k3s via the
     # wants/ symlink. On first boot it downloads, symlinks it into
     # /etc/extensions/, re-merges sysext, then starts k3s.
     - name: k3s-sysext-download.service
@@ -139,8 +139,11 @@ systemd:
         Description=Download and activate the k3s sysext on first boot
         Wants=network-online.target
         After=network-online.target
-        # Skip once the image exists (every boot after a successful first boot).
-        ConditionPathExists=!/opt/extensions/k3s/k3s-{{ k3s_version }}-x86-64.raw
+        # Skip once ANY k3s image is active. Don't test for the seed version's
+        # file: sysupdate (InstancesMax=3) eventually deletes it, and this unit
+        # would then re-download the seed and downgrade k3s on the next boot.
+        # A dangling symlink counts as absent, so a lost image is re-fetched.
+        ConditionPathExists=!/etc/extensions/k3s.raw
         [Service]
         Type=oneshot
         RemainAfterExit=yes
