@@ -323,23 +323,24 @@ Calico CRs, so they're plain manifests — they can't go through `valuesFrom`.
   one `Resolve` per data entry per refresh. **Set `refreshInterval` deliberately on every ExternalSecret**;
   the platform ones use `24h` (3 calls/day). Budget roughly
   `Σ entries × 24h/interval` before adding a batch.
-- ⚠ **Retry behaviour: there is nothing in ESO to tune** (read from the
-  v2.11.0 source). It exposes no backoff flags, and `refreshInterval` and
-  `--store-requeue-interval` govern only the *success* path. A failed
-  reconcile returns an error to controller-runtime's default queue: 5 ms,
-  doubling, **capped at 1000 s (~16.7 min), retried forever**. That is
-  ~18 calls in the first ~20 min, then **~86/day per failing object**, until
-  it succeeds or is deleted. How that plays out by failure mode:
+- ⚠ **Retry behaviour: there is nothing in ESO to tune.** It exposes no
+  backoff flags, and `refreshInterval` and `--store-requeue-interval` govern
+  only the *success* path. A failed reconcile goes to ESO's own hard-coded rate
+  limiter (`BuildRateLimiter`, `pkg/controllers/common/common.go`): 1 s,
+  doubling, **capped at 7 min, retried forever**. That is ~10 calls in the
+  first ~9 min, then **~206/day per failing object**, until it succeeds or is
+  deleted (measured on 3.0.0, worklog 2026-12-30). Failed calls count against
+  the quota. How that plays out by failure mode:
 
   | Failure | What retries | Cost |
   |---|---|---|
-  | Token bad / expired / revoked | **Only the 2 stores.** The flood gate (`--enable-flood-gate`, default on) stops ExternalSecrets calling the provider while their store is NotReady | ~170/day: survivable, no lockout |
-  | Token fine, one item/field missing or renamed | **That ExternalSecret.** Its store stays Ready, so the flood gate doesn't apply | ~86/day per broken ExternalSecret, which is the real amplifier: 10 broken refs ≈ 860/day |
-  | Account already rate-limited | Every ExternalSecret that tries to sync; the stores stay Ready, because their cached client makes no call | N × 86/day of rejected calls, extending the lockout if rejected calls count |
+  | Token bad / expired / revoked | **Only the 2 stores.** The flood gate (`--enable-flood-gate`, default on) stops ExternalSecrets calling the provider while their store is NotReady | ~411/day if each store retry makes one call (not measured): under the cap, but a large share of it |
+  | Token fine, one item/field missing or renamed | **That ExternalSecret.** Its store stays Ready, so the flood gate doesn't apply | ~206/day per broken ExternalSecret, which is the real amplifier: **5 broken refs exhaust the 1,000/day account cap** |
+  | Account already rate-limited | Every ExternalSecret that tries to sync; the stores stay Ready, because their cached client makes no call | N × 206/day of rejected calls, extending the lockout if calls rejected *for rate limiting* count (not tested) |
 
   So the controls that matter are outside ESO. Keep the count of
   ExternalSecrets low, and give each one a deliberate interval. **Verify
-  every new remote ref before merging**: a typo'd field costs ~86 calls/day
+  every new remote ref before merging**: a typo'd field costs ~206 calls/day
   until fixed. Check the token before seeding it: `bootstrap-cluster.yml` runs
   `op vault list` as the token and refuses unless it sees exactly the cluster's
   two vaults. When rotating the token, run the play, never a raw
@@ -352,11 +353,15 @@ Calico CRs, so they're plain manifests — they can't go through `valuesFrom`.
   chart *upgrade* will, so suspend the HelmRelease too if the brake must
   hold: `flux -n external-secrets suspend hr external-secrets`. Release with
   `resume` and scale back to 1.
-- **Watch the spend:** the controller exports
+- **Watch the spend:** `op service-account ratelimit`, run as ESO's token, shows
+  1Password's own count (hourly per token, daily per account), and running it
+  costs no quota:
+  `OP_SERVICE_ACCOUNT_TOKEN="$(kubectl -n external-secrets get secret onepassword-service-account -o jsonpath='{.data.token}' | base64 -d)" op service-account ratelimit`.
+  For a breakdown by call, the controller exports
   `externalsecret_provider_api_calls_count{provider="1Password/SDK"}` (by
-  `call`: `Resolve`, `VaultsList`, …, and `status`) on `:8080`. ⚠ It counts
-  ESO's calls, not the SDK's own sign-in when a client is built, so treat it
-  as a floor, not the bill; 1Password's usage report is the bill. Nothing scrapes it until the OTel
+  `call`: `Resolve`, `VaultsList`, …, and `status`) on `:8080`. It
+  matched 1Password's count exactly over a ~57 min test, but resets when the
+  controller restarts, so 1Password's figure is the bill. Nothing scrapes it until the OTel
   milestone. Until then, `kubectl -n external-secrets port-forward deploy/external-secrets 8080`
   and curl `/metrics`. An alert on its daily rate is owed at that milestone.
 - ⚠ **`infrastructure-config`'s `wait: true` now gates `apps` on 1Password

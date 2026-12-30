@@ -182,9 +182,9 @@ the other.
   (`k8s-rbd`, `k8s-cephfs`) are fleet-wide names today; a second cluster on
   the same Ceph should get its own cephx users and caps rather than a copy of
   the key.
-- **Failure cost is set by controller-runtime, not by this design.** ESO has
-  no backoff knob. A failing object retries at a 1000 s cap, forever (~86
-  calls/day each), and `refreshInterval` does not apply to failures. The
+- **Failure cost is set by ESO's built-in rate limiter, not by this design.**
+  ESO has no backoff knob. A failing object retries at a 7 min cap, forever
+  (~206 calls/day each; corrected 2026-12-30 from a misread 1000 s / ~86), and `refreshInterval` does not apply to failures. The
   flood gate limits a bad token to the 2 stores; a broken remote ref with a
   good token is not limited. The table and the emergency brake are in
   `gitops/CLAUDE.md`.

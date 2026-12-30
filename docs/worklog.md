@@ -13,6 +13,52 @@ and private-range ASNs are fine.
 
 ---
 
+## 2026-12-30 — ESO failure tests: broken refs retry every 7 min, not 16.7; the grant assert fires
+
+**Related:** [ADR-0038](decisions/0038-three-vaults-platform-secrets-seed-and-sync.md) ·
+closes two of the three tests owed by the 2026-10-05 entry
+
+**Broken remote ref** (ESO 3.0.0): a throwaway ExternalSecret in its own
+namespace, on `onepassword-apps`, naming an item that doesn't exist. No real
+ExternalSecret was touched.
+
+| Attempts | Gap before each |
+|---|---|
+| 2 to 10 | doubling, from under 1 s to 256 s |
+| 11 to 16 | **420.4 s, six times running** |
+
+- **The predicted ~16.7 min cap was wrong; it is 7 min.** The 2026-10-04 entry
+  said ESO doesn't override controller-runtime's queue. It does:
+  `BuildRateLimiter` sets 1 s base, 7 min cap, and is identical in 2.11.0 and
+  3.0.0, so this was a misreading, not an upgrade change.
+- **Status updates don't bypass the backoff**: the gaps never fell below it.
+- **Cost is ~206 calls/day per broken ref, not ~86.** Five at once exceed the
+  1,000/day account cap, where the old figure allowed eleven.
+
+**1Password's count agrees with ESO's.** `op service-account ratelimit`, run as
+ESO's token, reported 18 reads in the hourly window: 16 failed `Resolve`, 1
+`VaultsList`, and 1 `op vault list` from the assert test below. So failed calls
+do count. Two back-to-back runs of the command showed the same usage, so it is
+free.
+
+**Grant assert:** `bootstrap-cluster.yml` run twice against the live cluster.
+
+| Case | Result |
+|---|---|
+| Malformed token (`-e eso_op_service_account_token=…`) | refused: "rejected by 1Password" |
+| Real token, expected apps vault renamed (`-e eso_apps_vault_prefix=…`) | refused: lists the vaults seen and expected |
+
+The token Secret's `resourceVersion` was unchanged after both; stores, Flux
+tiers and the Calico release were undisturbed.
+
+**Not tested:** a well-formed but revoked token, a genuinely over-granted
+service account, and the stores' own retry cost with a bad token.
+
+**Still owed:** the from-scratch `site.yml` (rebuild-before-ESO, and first boot
+with the k3s download fix), to be run on its own.
+
+---
+
 ## 2026-12-30 — Renovate live; vendored files regenerate themselves
 
 **Related:** PR #35 (`scripts/vendor.sh`, required `vendor-check`) · PR #37 (Renovate, `vendor-autofix`) · [ADR-0041](decisions/0041-renovate-for-pins-dependabot-for-python.md)
