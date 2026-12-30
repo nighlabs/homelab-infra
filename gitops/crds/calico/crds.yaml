@@ -22,10 +22,7 @@
 # REGENERATE when bumping calico_version (keep in lockstep with
 # ansible/inventory/group_vars/all/vars.yml and calico/helmrelease.yaml):
 #
-#   helm template calico-crds crd.projectcalico.org.v1 \
-#     --repo https://docs.tigera.io/calico/charts --version <vX.Y.Z> \
-#     > gitops/crds/calico/crds.yaml
-#   # then re-prepend this header
+#   scripts/vendor.sh        # CI fails the PR if this file is stale
 #
 # Rendered from: crd.projectcalico.org.v1 v3.32.4
 ---

@@ -12,9 +12,9 @@ kind: Kustomization
 # in either being a labels helper. kustomize-controller applies server-side by
 # default, which is what makes this tier work.
 #
-# Regenerate (bump the tag; keep it in lockstep with
-# ../../infrastructure/ceph-csi-operator/, in the SAME commit):
-#   curl -sfL https://raw.githubusercontent.com/ceph/ceph-csi-operator/v1.0.4/deploy/multifile/crd.yaml -o crd.yaml
+# Regenerate: bump CEPH_CSI_OPERATOR_VERSION in scripts/vendor-versions.env and
+# run scripts/vendor.sh. It rewrites this file and
+# ../../infrastructure/ceph-csi-operator/ together.
 #
 # Five CRDs: cephconnections, clientprofiles, clientprofilemappings, drivers,
 # operatorconfigs — all `csi.ceph.io`.

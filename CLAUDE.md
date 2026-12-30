@@ -31,6 +31,7 @@ a file in that subdirectory.
   last step, and (later) the Mac. See `ansible/CLAUDE.md`.
 - `gitops/` — Flux-managed cluster contents, built into a signed OCI
   artifact by CI. See `gitops/CLAUDE.md`.
+- `scripts/` — `vendor.sh` regenerates the vendored CRDs and manifests.
 
 ## Facts that don't change per-task
 
