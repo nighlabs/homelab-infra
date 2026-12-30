@@ -540,7 +540,7 @@ NIC and the networkd unit (a silent fallback to 1500 defeats the point).
 [ADR-0024](decisions/0024-calico-ebpf-dataplane-no-kube-proxy.md),
 [ADR-0019](decisions/0019-k3s-1.36-calico-3.32.1-version-pair.md).
 
-- **Calico `v3.32.1`** via the tigera-operator chart, configured from one
+- **Calico `v3.32.4`** via the tigera-operator chart, configured from one
   `values.yaml` (`gitops/infrastructure/calico/`).
 - **eBPF dataplane (`linuxDataplane: BPF`), kube-proxy removed.** The reason is
   **source-IP preservation** under `externalTrafficPolicy: Cluster`, not
@@ -734,14 +734,14 @@ rebuildability. Evidence for every ✅ is in [`worklog.md`](worklog.md).
    patch updates proven.
 3. ✅ **pfSense/FRR peering** — generated raw config, prefix lists, firewall
    rules, parked ahead of the cluster.
-4. ✅ **Calico** primed by Ansible: v3.32.1, eBPF, BGP no-encap, LB IPAM,
+4. ✅ **Calico** primed by Ansible: v3.32.4, eBPF, BGP no-encap, LB IPAM,
    BGP session `Established`, LoadBalancer IPs allocated and
    reachable from another segment.
 5. ✅ **Flux** bootstrapped: operator + sync-less FluxInstance, signed OCI
    source verified (`SourceVerified=True`), all tiers Ready, Calico adopted
    without a diff war. The whole chain verified on one from-scratch `site.yml`.
 6. **From Git, in dependency order:** ✅ NGINX Gateway Fabric — the first
-   Flux-only delivery: Gateway API CRD tier + NGF 2.6.7 + the shared Gateway;
+   Flux-only delivery: Gateway API CRD tier + NGF 2.9.2 + the shared Gateway;
    LB IP allocated and reachable cross-segment, source IP preserved under
    `Cluster`. ✅ cert-manager — DNS-01 wildcard issued, HTTPS live on the
    Gateway with a valid LE chain, `:80` redirect-only; the

@@ -293,7 +293,7 @@ kubeconfig_user_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/.kube/configs"
 # the primed release and the Git definition are identical (clean adoption). The
 # pod-CIDR the operator uses lives in gitops/infrastructure/calico/values.yaml
 # (the single values source shared by both) and is asserted == k3s_cluster_cidr.
-calico_version: "v3.32.1"
+calico_version: "v3.32.4"
 #
 # ⚠ DELIBERATELY FLEET-WIDE, unlike k3s_version — considered and rejected
 # 2026-08-16. The blocker isn't Calico, it's that `gitops/` has no per-cluster

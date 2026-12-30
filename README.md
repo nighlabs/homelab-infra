@@ -59,7 +59,7 @@ all-in-one k3s server), all of it from a single from-scratch
   after first boot.
 - **k3s `v1.36.2`** via the Flatcar sysext, secrets-encryption on from boot 1,
   unattended patch updates proven.
-- **Calico `v3.32.1`** — eBPF dataplane (no kube-proxy), BGP-routed pods with no
+- **Calico `v3.32.4`** — eBPF dataplane (no kube-proxy), BGP-routed pods with no
   encapsulation, LoadBalancer IPs allocated by Calico and advertised over BGP to
   pfSense/FRR; reachable from another segment.
 - **Flux `2.9.x`** via the Flux Operator, reconciling a **cosign-signed OCI

@@ -116,7 +116,7 @@ is the durable store for everything; the split is about *who reads it when*
   (`docs/decisions/0007-ansible-not-terraform.md`).
 - **No MetalLB.** Calico BGP owns *both* LoadBalancer IP allocation/
   advertisement and the pod dataplane (`0018-calico-bgp-replaces-metallb.md`).
-- **Calico `v3.32.1` + k3s `v1.36.x`** — a version-matched pair
+- **Calico `v3.32.4` + k3s `v1.36.x`** — a version-matched pair
   (`0019-k3s-1.36-calico-3.32.1-version-pair.md`). **Never Calico `v3.32.0`**:
   its operator (v1.42.0) shipped a kube-controllers ClusterRole without
   `ipamconfigs` ([#12890](https://github.com/projectcalico/calico/issues/12890)),
