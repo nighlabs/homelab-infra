@@ -44,6 +44,10 @@
   ],
 
   packageRules: [
+    // One update each, not a patch and a minor (both go in the weekly bundle).
+    { matchDepNames: ["flux-operator"], separateMinorPatch: false },
+    { matchManagers: ["github-actions"], separateMinorPatch: false },
+
     // --- Weekly bundle: every patch, plus minors that can't touch the cluster ---
     {
       matchUpdateTypes: ["patch", "digest", "pin", "pinDigest"],
@@ -51,15 +55,19 @@
     },
     {
       // flux-operator is 0.x with a minor every week or two, and only reaches a
-      // cluster through flux-bootstrap.yml.
+      // cluster through flux-bootstrap.yml. Actions never reach one.
+      // The slug is what the rule above produces (separateMinorPatch prefixes
+      // `patch-`); without it these land in a second weekly PR.
       matchDepNames: ["flux-operator"],
-      matchUpdateTypes: ["minor"],
+      matchUpdateTypes: ["minor", "patch"],
       groupName: "weekly patches",
+      groupSlug: "patch-weekly-patches",
     },
     {
       matchManagers: ["github-actions"],
-      matchUpdateTypes: ["minor"],
+      matchUpdateTypes: ["minor", "patch", "digest", "pin", "pinDigest"],
       groupName: "weekly patches",
+      groupSlug: "patch-weekly-patches",
     },
 
     // --- Calico: two pins (Flux and Ansible) that must never differ ---
