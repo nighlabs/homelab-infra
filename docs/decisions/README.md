@@ -37,7 +37,7 @@ Rules:
 | [0010](0010-calico-over-cilium.md) | CNI: Calico | Accepted |
 | [0011](0011-cluster-cidrs-never-cgnat.md) | Cluster CIDRs live in `10.0.0.0/8` — never CGNAT | Accepted |
 | [0012](0012-metallb-bgp.md) | Load balancer: MetalLB in BGP mode | **Superseded by 0018** |
-| [0013](0013-ingress-certs-dns-external-access.md) | Edge: NGINX Gateway Fabric, cert-manager DNS-01 wildcard, split-horizon DNS, Cloudflare Tunnel + Tailscale | Accepted — ingress + certs implemented (2026-09-05); DNS/access not yet; internal resolver **Open** |
+| [0013](0013-ingress-certs-dns-external-access.md) | Edge: NGINX Gateway Fabric, cert-manager DNS-01 wildcard, split-horizon DNS, Cloudflare Tunnel + Tailscale | **Partially superseded by 0042 (split-horizon DNS)** — ingress + certs implemented (2026-09-05); external access not yet |
 | [0014](0014-observability-managed-backend.md) | Observability: vendor-neutral collector in-cluster, managed backend out-of-band | Accepted — not yet implemented |
 | [0015](0015-backups-nas-s3-and-break-glass.md) | Backups: NAS as S3 target; crown-jewels / break-glass | Accepted — not yet implemented |
 
@@ -64,25 +64,19 @@ Rules:
 | [0032](0032-secrets-store-1password-migration.md) | 2026-09-12 | Whether to replace Bitwarden Secrets Manager with 1Password (ESO 1Password SDK provider, no in-cluster secrets server) | **Answered by 0034** — retained as the investigation |
 | [0033](0033-secrets-fact-broker.md) | 2026-09-12 | `vars.yml` brokers secret *values*; name-space questions get a `secret_names` fact; the fact is `secrets`, not a vendor name | Accepted, verified |
 | [0034](0034-secrets-store-1password.md) | 2026-09-12 | 1Password replaces BWS; Ansible reads it with the `op` CLI; grouped fields; the control node keeps **no secret zero** (desktop-app auth) | Accepted, verified (2026-09-13) — Bitwarden deleted; **vault layout partially superseded by 0038** |
-| [0035](0035-site-scope-multiple-proxmox-clusters.md) | 2026-09-12 | A third scope — **site** (one Proxmox cluster + its Ceph) — between fleet-wide and per-k3s-cluster | **Open** (implementation) — but the naming rule, global `node_number` uniqueness, and DNS-zone scoping are **decided** |
+| [0035](0035-site-scope-multiple-proxmox-clusters.md) | 2026-09-12 | A third scope — **site** (one Proxmox cluster + its Ceph) — between fleet-wide and per-k3s-cluster | **Open** (implementation) — but the naming rule, global `node_number` uniqueness, and DNS-zone scoping (one zone and token per cluster) are **decided** |
 | [0036](0036-whether-omlx-replaces-vllm-mlx-and-llama-swap.md) | 2026-10-04 | Whether oMLX (one daemon: continuous batching, tiered KV cache, multi-model LRU) replaces vllm-mlx + llama-swap on the Mac | **Open**, exploration; decide when the Mac tier is built (would supersede 0002) |
 | [0037](0037-whether-llmkube-manages-mac-models.md) | 2026-10-04 | Whether LLMKube manages the Mac's models as Flux-delivered CRDs (operator in k3s, metal-agent on the Mac) | **Open**, exploration; after the cluster stack and 0036 (would partially supersede 0001 and 0013) |
 | [0038](0038-three-vaults-platform-secrets-seed-and-sync.md) | 2026-10-04 | Three vaults by lifecycle and reader (`homelab-infra` / `homelab-platform-<cluster>` / `homelab-apps-<cluster>`); ESO keeps the Ansible-seeded platform Secrets current with `creationPolicy: Merge` | Accepted, verified live (2026-10-05); partially supersedes 0034, decides the adoption question |
 | [0039](0039-helm-installs-crds-over-the-apply-limit.md) | 2026-10-04 | The 262144-byte limit is client-side apply's annotation; Helm installs larger CRDs, so ESO's come from its chart | Accepted, verified (server dry-run); corrects 0020/0031's rationale |
-| [0040](0040-whether-infrastructure-config-splits-per-domain.md) | 2026-10-04 | Whether `infrastructure-config` splits into per-domain Kustomizations | **Open** — decide after a real ESO refresh failure or at cluster #2 |
+| [0040](0040-whether-infrastructure-config-splits-per-domain.md) | 2026-10-04 | Whether `infrastructure-config` splits into per-domain Kustomizations | Accepted (2026-12-30): **no**, keep one tier — an outage only delays changes to `apps` |
 | [0041](0041-renovate-for-pins-dependabot-for-python.md) | 2026-12-30 | Renovate bumps cluster, Ansible and Actions pins; Dependabot keeps Python; more clusters are upgraded by promoting one artifact | Accepted — Renovate live; promotion not yet implemented |
+| [0042](0042-cloudflare-by-default-no-split-dns.md) | 2026-12-30 | Every client reaches apps through Cloudflare; no split DNS; direct access only by named exception | Accepted — not yet implemented; partially supersedes 0013 |
 
 ### Open questions without a record yet
 
 Tracked in the relevant `CLAUDE.md` until they're decided:
 
-- Internal-resolver approach for split DNS (0013).
-- **Which DNS-zone shape?** ([ADR-0035](0035-site-scope-multiple-proxmox-clusters.md))
-  Subdomains of one zone (`<cluster>.example.net`, one Cloudflare token for
-  everything) or separate zones (one token each). ⚠ `base_domain` and
-  `cloudflare_api_token` are one scope and must fork together — a zone-scoped
-  token cannot solve DNS-01 for another zone. Decide with the split-horizon
-  resolver question above; they are the same conversation.
 - Rendering the vendored CRDs (Calico, Gateway API, ceph-csi) at OCI build
   time instead of vendoring (0020, 0031). Only Calico's is blocked by the
   Ansible prime.

@@ -8,6 +8,7 @@
 # converges to the pinned release.
 #
 # Run:  uv run ansible-playbook playbooks/bootstrap-cluster.yml
+# One:  ... playbooks/bootstrap-cluster.yml -e cluster_filter=testnode
 #
 # Prereqs on the control node (see README "One-time setup"): the `helm` CLI on
 # PATH, the kubernetes.core collection (requirements.yml), and the `kubernetes`
@@ -24,6 +25,9 @@
     # never hold the kubeconfig, so they're excluded here.
     server_roles: ["all-in-one", "server", "control-plane"]
   tasks:
+    - name: Check cluster_filter
+      ansible.builtin.include_tasks: tasks/assert-cluster-filter.yml
+
     # Secrets come from 1Password at run time (there is no
     # vault.yml). Must precede anything that touches a {{ secrets.* }} value.
     - name: Load secrets from the secret store
@@ -39,9 +43,10 @@
           {{ nodes | dict2items
              | selectattr('value.role', 'defined')
              | selectattr('value.role', 'in', server_roles)
+             | selectattr('value.cluster', 'in', target_clusters)
              | list }}
 
-    - name: Assert every cluster has at least one k3s server node
+    - name: Assert every targeted cluster has at least one k3s server node
       ansible.builtin.assert:
         that:
           - k3s_servers | selectattr('value.cluster', 'equalto', item) | list | length > 0
@@ -49,7 +54,7 @@
           Cluster '{{ item }}' (inventory/nodes.yml) has no node with a server role
           ({{ server_roles | join('/') }}) — nothing to fetch a kubeconfig from.
         quiet: true
-      loop: "{{ clusters.keys() | list }}"
+      loop: "{{ target_clusters }}"
 
     # One bootstrap primary PER CLUSTER: the server whose kubeconfig we fetch and
     # through which the control node talks to that cluster. Each cluster gets its
@@ -63,7 +68,7 @@
                       | selectattr('value.cluster', 'equalto', item)
                       | map(attribute='key') | first)
              }) }}
-      loop: "{{ clusters.keys() | list }}"
+      loop: "{{ target_clusters }}"
 
     # eth0/DMZ IP is derived the same way preflight.yml does — no facts survive a
     # standalone run of this playbook, so re-derive from the node map + vault.

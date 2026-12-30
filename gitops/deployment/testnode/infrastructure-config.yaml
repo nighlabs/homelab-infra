@@ -25,7 +25,7 @@ spec:
   # WORKED, DNS-01 and all — AND the ClusterSecretStores and platform
   # ExternalSecrets are Ready, i.e. 1Password is reachable with a valid token.
   # ⚠ That second half means a vendor outage blocks `apps` reconciling even
-  # though the seeded Secrets keep working — ADR-0040 (Open). `apps` dependsOn this, so workloads only reconcile
+  # though the seeded Secrets keep working — ADR-0040. `apps` dependsOn this, so workloads only reconcile
   # onto a cluster whose certs are real. Timeout is generous: a first DNS-01
   # issuance waits on Cloudflare propagation + LE validation, minutes not
   # seconds.

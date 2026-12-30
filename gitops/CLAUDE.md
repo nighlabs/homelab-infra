@@ -19,7 +19,7 @@ the way it is: `../docs/decisions/` (ADR-NNNN). What's been verified when:
   not reach the cluster on its own** — merge → CI signs → Flux pulls.
 - **The artifact root is `gitops/` itself.** Every path Flux is given is
   artifact-relative: `./deployment/testnode`, `./crds`, `./infrastructure`,
-  `./apps` — **no `./gitops` prefix**. Get this wrong and the source goes Ready
+  `./apps/testnode` — **no `./gitops` prefix**. Get this wrong and the source goes Ready
   while the Kustomization fails "path not found".
 - The `latest` tag is mutable by design and is moved only *after* the digest
   is signed. To freeze on a known-good artifact, set `ref.digest` in
@@ -38,7 +38,7 @@ deployment/<cluster>/     # Flux entrypoints — the ONE path Flux is told about
   crds.yaml                 #   -> ./crds            (prune: false, wait: true, no postBuild)
   infrastructure.yaml       #   -> ./infrastructure  (dependsOn crds, postBuild cluster-topology)
   infrastructure-config.yaml#   -> ./infrastructure-config (dependsOn infrastructure, postBuild)
-  apps.yaml                 #   -> ./apps            (dependsOn infrastructure-config, postBuild)
+  apps.yaml                 #   -> ./apps/<cluster>  (dependsOn infrastructure-config, postBuild)
   kustomization.yaml        #   lists all six — adding a tier is a visible diff
 crds/                     # CRDs that must be Established BEFORE controllers
   calico/                   #   vendored, server-side applied (v3.32 chart carries no CRDs; 3 exceed the CSA limit)
@@ -55,7 +55,9 @@ infrastructure-config/    # CRs CONSUMED BY those controllers (CRDs arrive with 
   cert-manager/           #   so same-pass apply fails): ClusterIssuers + wildcard Certificate
   ceph-csi/               #   CephConnection, ClientProfile, 2 Drivers, 2 StorageClasses
   external-secrets/       #   2 ClusterSecretStores + the platform ExternalSecrets (ADR-0038)
-apps/                     # workloads only (empty until the infra layer is up)
+apps/                     # workloads only (none yet)
+  <cluster>/                #   the list of apps THAT cluster runs
+  base/<app>/               #   each app, defined once; runs only where a list names it
 ```
 
 - **`deployment/<cluster>/` is self-managing by layout.** `source.yaml` and
@@ -74,6 +76,9 @@ apps/                     # workloads only (empty until the infra layer is up)
   `infrastructure`, so nothing reconciles before the controllers are Ready.
   Ordering *within* a tier is Flux `dependsOn` between HelmReleases /
   Kustomizations.
+- **`crds/` and `infrastructure*/` are shared by every cluster; `apps/` is
+  not.** Some apps must never run twice (one identity, one dataset), so each
+  cluster lists its own. Adding an app to `base/` alone deploys nothing.
 - ⚠ **`wait: true` only gates on what kstatus can SEE.** A resource with no
   `status` is treated as Current immediately, so a tier full of statusless CRs
   goes Ready at once. `infrastructure-config` therefore does **not** gate on
@@ -361,7 +366,7 @@ Calico CRs, so they're plain manifests — they can't go through `valuesFrom`.
   and curl `/metrics`. An alert on its daily rate is owed at that milestone.
 - ⚠ **`infrastructure-config`'s `wait: true` now gates `apps` on 1Password
   being reachable** (the ExternalSecrets and stores report real Ready), even
-  though the seeded Secrets keep working. Accepted for now; see ADR-0040 (Open).
+  though the seeded Secrets keep working. Accepted (ADR-0040).
 - **CRDs come from the chart** (`installCRDs: true`) with
   `helm.sh/resource-policy: keep`, so an uninstall never deletes them and
   garbage-collects every ExternalSecret (ADR-0039).
@@ -372,7 +377,8 @@ Calico CRs, so they're plain manifests — they can't go through `valuesFrom`.
 ## Next
 
 Everything downstream of secrets, in dependency order (the `NginxProxy`
-RewriteClientIP config still comes with Cloudflare Tunnel — ADR-0013):
+RewriteClientIP config still comes with Cloudflare Tunnel — ADR-0013,
+ADR-0042):
 Postgres + Redis → LiteLLM → Qdrant → RAG → Open WebUI → OTel. Design:
 `../docs/architecture.md` §3.8, §4.5–4.9, §7. App secrets go to
 `homelab-apps-<cluster>` via `onepassword-apps`, each ExternalSecret with a

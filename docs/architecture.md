@@ -448,7 +448,7 @@ about *who reads it, when*:
   gitops/deployment/<cluster>/  Flux entrypoints: source.yaml, sync.yaml, crds/infrastructure/apps
   gitops/crds/                  CRDs that must be Established before controllers (vendored: Calico, Gateway API, ceph-csi)
   gitops/infrastructure/        controllers: calico, calico-bgp, nginx-gateway-fabric, cert-manager, ceph-csi, external-secrets
-  gitops/apps/                  workloads (empty until the infra layer is up)
+  gitops/apps/<cluster>/        that cluster's list of workloads, from gitops/apps/base/<app>/ (none yet)
   ```
   The artifact root is `gitops/` itself, so paths inside are artifact-relative
   (`./infrastructure`, not `./gitops/infrastructure`).
@@ -619,15 +619,14 @@ The `https` listener terminates the wildcard cert (§4.6) for `*.${base_domain}`
 (`gitops/infrastructure/cert-manager/` + `gitops/infrastructure-config/cert-manager/`).
 DNS-01 yields valid public certs with **no inbound**, so even internal-only
 services get real certs; the `*.${base_domain}` **wildcard** serves the
-internal endpoint too (§4.8). ClusterIssuers `letsencrypt` (prod, in use) and
+internal endpoint too. ClusterIssuers `letsencrypt` (prod, in use) and
 `letsencrypt-staging` (rate-limit-free testing); the ACME accounts carry **no
 email** (optional in ACME; LE ended expiry mail in 2025). The Cloudflare token
 is an Ansible-seeded bootstrap Secret, scoped Zone:DNS:Edit + Zone:Zone:Read on
 the one zone. ⚠ The DNS-01 **self-check is pinned to public resolvers**
-(`dns01RecursiveNameserversOnly`) — the internal view of the zone diverges from
-the public one (the pfSense DNS-redirect NAT today, split DNS §4.8 tomorrow)
-while LE validates only public DNS; the firewall's `OkayDnsServers` alias must
-keep exempting those resolver addresses.
+(`dns01RecursiveNameserversOnly`) — the pfSense DNS-redirect NAT can answer in
+a public resolver's place, while LE validates only public DNS; the firewall's
+`OkayDnsServers` alias must keep exempting those resolver addresses.
 
 ### 4.7 Source-IP preservation
 
@@ -642,33 +641,29 @@ keep exempting those resolver addresses.
 - **Tailscale:** subnet routers SNAT by default — `--snat-subnet-routes=false`
   plus a return route to `100.64.0.0/10` to keep the tailnet client IP.
 
-### 4.8 Split-horizon DNS
+### 4.8 DNS
 
-*Status: designed; internal-resolver approach still open.* Routing *all* local
-traffic through Cloudflare Tunnel would make LAN access WAN-dependent and
-reintroduce NAT reflection; split DNS avoids both.
-
-- **Public view:** Cloudflare Tunnel (external-dns) for off-tailnet clients.
-- **Internal view:** an internal resolver returns the Gateway's LB IP for the
-  same hostnames — LAN traffic stays local.
-- **Tailnet view:** Tailscale split DNS points the zone at the internal resolver.
-- **Certs just work:** the DNS-01 wildcard is valid on every path.
-- **pfSense gotcha:** Unbound's DNS-rebinding protection blocks private answers
-  for public domains — whitelist the domain.
-- **Internal-resolver options (open):** pfSense Unbound host overrides
-  (simplest); a single internal wildcard `*.apps.<domain>` → Gateway IP with
-  HTTPRoute host routing (lowest maintenance); a second external-dns instance
-  with an internal provider (most GitOps-native).
-- Only *local* access survives a WAN outage; remote access during your own WAN
-  outage is unsolvable.
+One public answer per name, in Cloudflare. **There is no split DNS**
+([ADR-0042](decisions/0042-cloudflare-by-default-no-split-dns.md)): home clients
+use the same route as everyone else. Each cluster has its own zone and its own
+token scoped to it
+([ADR-0035](decisions/0035-site-scope-multiple-proxmox-clusters.md)).
 
 ### 4.9 External access
 
-*Status: designed.* **Cloudflare Tunnel (public) + Tailscale (private).**
-Cloudflare Tunnel for zero-port-forward public exposure (outbound-only →
-internal Gateway), with Cloudflare Access on sensitive routes. Tailscale is the
-**human/remote-access layer**, not an inter-tier data path, and the candidate to
-replace the separate WireGuard.
+*Status: designed.* **Cloudflare Tunnel (apps) + Tailscale (admin).**
+
+- **Cloudflare Tunnel** carries all app traffic, from home or away, with no port
+  forwarding: outbound-only → the shared Gateway, with Cloudflare Access on
+  sensitive routes. An app on a domain outside its cluster's zone may go straight
+  to its Service.
+- **The home network has no general access to the LoadBalancer range.** pfSense
+  allows it only for administration and named exceptions, each one DNS record
+  and one firewall rule.
+- **Tailscale** is the human/remote-access layer for admin tools, which get no
+  public hostname. It is not an inter-tier data path, and is the candidate to
+  replace the separate WireGuard.
+- Apps are unavailable at home during an internet outage. Accepted.
 
 ### 4.10 Inter-tier hop, Mac access & security
 
@@ -754,8 +749,9 @@ rebuildability. Evidence for every ✅ is in [`worklog.md`](worklog.md).
    Then ⬜ Postgres + Redis →
    LiteLLM → confirm a chat completion routes end-to-end to the Mac.
 7. ⬜ **Then:** Qdrant → RAG/orchestrator → Open WebUI → OTel Collector.
-8. ⬜ **Split DNS + access:** internal resolver, Tailscale split DNS,
-   Cloudflare Tunnel → Gateway; verify source-IP preservation on both paths.
+8. ⬜ **External access:** Cloudflare Tunnel → Gateway, Tailscale for admin
+   tools, LoadBalancer range closed to the home network; verify source-IP
+   preservation on both paths.
 9. ⬜ **Add the CP taint and provision workers** (1 CP + 3 workers). Node 2's
    join is a **dataplane event** — the first moment the BGP mesh carries real
    traffic, and mixed eBPF/iptables nodes are unsupported.
@@ -810,7 +806,6 @@ Operational layers beyond the core design. Decided; implementation pending.
 Tracked with status **Open** or **Proposed** in the
 [decisions index](decisions/README.md):
 
-- Internal-resolver approach for split DNS (§4.8).
 - Flatcar OS update policy — default auto-reboot vs a k8s-aware drain
   ([ADR-0030](decisions/0030-flatcar-os-update-policy.md)).
 - Dropping Helm for Calico in favour of a manifest install
