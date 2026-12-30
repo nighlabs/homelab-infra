@@ -12,7 +12,7 @@ spec:
   # Pinned literally (Renovate bumps it). ⚠ Bare semver tag, no leading `v` —
   # unlike cert-manager's.
   ref:
-    tag: "2.11.0"
+    tag: "3.0.0"
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy

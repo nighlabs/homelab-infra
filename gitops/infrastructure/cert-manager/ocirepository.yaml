@@ -12,7 +12,7 @@ spec:
   # Pinned literally (Renovate bumps it). ⚠ Tag carries the leading `v` —
   # unlike flux-operator's bare-semver OCI tags.
   ref:
-    tag: "v1.21.1"
+    tag: "v1.21.4"
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
