@@ -12,6 +12,7 @@ spec:
   # Pinned literally (Renovate bumps it). ⚠ Bare semver tag, no leading `v` —
   # unlike cert-manager's.
   ref:
+    # renovate: datasource=github-releases depName=external-secrets packageName=external-secrets/external-secrets extractVersion=^helm-chart-(?<version>.+)$
     tag: "3.0.0"
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip

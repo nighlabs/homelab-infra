@@ -15,6 +15,7 @@ spec:
       # Keep in lockstep with calico_version in group_vars/all/vars.yml — the
       # Ansible prime and this must install the same chart version (Renovate
       # tracks both). A mismatch would make Flux's first reconcile a diff.
+      # renovate: datasource=github-releases depName=calico packageName=projectcalico/calico
       version: "v3.32.4"
       sourceRef:
         kind: HelmRepository

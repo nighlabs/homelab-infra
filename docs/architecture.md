@@ -792,10 +792,11 @@ Operational layers beyond the core design. Decided; implementation pending.
   recovery code, a periodic encrypted vault export, an offsite copy of the
   repo, the data backups) go to offline backup. ⚠ ADR-0015's break-glass
   argument survives the store change; only the export mechanism differs.
-- **Dependency currency — Renovate.** First-class Flux support for
-  HelmRelease/OCIRepository/image tags; a regex manager tracks the pinned
-  Flatcar image, k3s sysext, Calico, flux-operator, vllm-mlx and llama-swap in
-  the Ansible vars.
+- **Dependency currency — Renovate, plus Dependabot for Python**
+  ([ADR-0041](decisions/0041-renovate-for-pins-dependabot-for-python.md)).
+  Renovate tracks every version with a `# renovate:` marker above it (Flux
+  charts, Calico, k3s, flux-operator, ceph-csi) and GitHub Actions, in one
+  weekly patch bundle plus separate PRs for bigger jumps. Nothing automerges.
 - **Tooling boundaries:** Ansible provisions the **VMs** and configures the
   **Mac**; Ignition configures the **Flatcar nodes** (Ansible only generates and
   delivers it, never converges a running node); Flux delivers **cluster

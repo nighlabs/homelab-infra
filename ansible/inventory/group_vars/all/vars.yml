@@ -138,6 +138,7 @@ flatcar_template_name: "flatcar-stable"
 # Unlike the Calico version, nothing in gitops/ consumes this: it reaches a node
 # through Ignition only (butane.yaml.j2, k3s-sysupdate.conf.j2), so per-cluster
 # k3s versions cost nothing on the Flux side.
+# renovate: datasource=github-releases depName=k3s packageName=flatcar/sysext-bakery extractVersion=^k3s-(?<version>v.+)$
 k3s_version_default: "v1.36.8+k3s1"
 
 # k3s_minor is the systemd-sysupdate feature name / MatchPattern minor pin —
@@ -293,6 +294,7 @@ kubeconfig_user_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/.kube/configs"
 # the primed release and the Git definition are identical (clean adoption). The
 # pod-CIDR the operator uses lives in gitops/infrastructure/calico/values.yaml
 # (the single values source shared by both) and is asserted == k3s_cluster_cidr.
+# renovate: datasource=github-releases depName=calico packageName=projectcalico/calico
 calico_version: "v3.32.4"
 #
 # ⚠ DELIBERATELY FLEET-WIDE, unlike k3s_version — considered and rejected
@@ -336,6 +338,7 @@ gitops_dir: "{{ playbook_dir }}/../../gitops"
 # flux-operator Helm chart version (Renovate marker). ⚠ NO leading `v` — the OCI
 # chart tags are bare semver (`0.58.0`) while the GitHub releases and the chart's
 # appVersion are `v0.58.0`. Pinning "v0.58.0" here fails the pull, not the play.
+# renovate: datasource=github-releases depName=flux-operator packageName=controlplaneio-fluxcd/flux-operator extractVersion=^v(?<version>.+)$
 flux_operator_version: "0.58.0"
 flux_operator_chart_ref: "oci://ghcr.io/controlplaneio-fluxcd/charts/flux-operator"
 
@@ -357,6 +360,7 @@ flux_namespace: "flux-system"
 # "downgrading ... is not supported, reinstall needed"), so a minor bump is a
 # one-way door on a live cluster — which is fine here only because the cluster is
 # still disposable. Same rule as k3s: bump + re-provision while that's true.
+# renovate: datasource=github-releases depName=flux-distribution packageName=fluxcd/flux2 extractVersion=^v(?<version>\d+\.\d+)\.\d+$
 flux_distribution_version: "2.9.x"
 flux_distribution_registry: "ghcr.io/fluxcd"
 # Optional but set deliberately: with an artifact URL the operator re-checks

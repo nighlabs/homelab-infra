@@ -1,0 +1,118 @@
+// Renovate: version bumps for the cluster, the Ansible pins and GitHub Actions.
+// Python is Dependabot's (security alerts), so it is not enabled here. Why, and
+// how this extends to more clusters: docs/decisions/0041-*.md.
+//
+// HOW A PIN IS TRACKED: only versions with a marker comment directly above them:
+//   # renovate: datasource=github-releases depName=<name> packageName=<owner/repo>
+// Every pin follows GitHub releases, NOT its chart registry, on purpose: GHCR and
+// Quay publish no release dates, and minimumReleaseAge holds an update with no
+// date forever. That is also why the built-in `flux` manager is off.
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["config:recommended", "helpers:pinGitHubActionDigests"],
+  enabledManagers: ["custom.regex", "github-actions"],
+
+  timezone: "America/New_York",
+  schedule: ["* 0-6 * * 1"], // Monday, before 7am
+  minimumReleaseAge: "3 days",
+  prConcurrentLimit: 5,
+  prHourlyLimit: 0,
+
+  // Merging to main IS deploying (CI signs, Flux applies), so a person merges.
+  automerge: false,
+  separateMinorPatch: true,
+  rebaseWhen: "conflicted",
+  semanticCommits: "disabled",
+
+  // vendor-autofix commits regenerated files to these branches. Without this,
+  // Renovate would treat the branch as hand-edited and stop updating it.
+  gitIgnoredAuthors: ["41898282+github-actions[bot]@users.noreply.github.com"],
+
+  customManagers: [
+    {
+      customType: "regex",
+      description: "Any version with a '# renovate:' marker on the line above",
+      managerFilePatterns: [
+        "/^gitops/infrastructure/.+\\.yaml$/",
+        "/^ansible/inventory/group_vars/all/vars\\.yml$/",
+        "/^scripts/vendor-versions\\.env$/",
+      ],
+      matchStrings: [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) packageName=(?<packageName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\n\\s*\\w+(?:: |=)\"?(?<currentValue>v?[0-9][0-9.]*[0-9](?:\\+k3s[0-9]+)?)(?:\\.x)?\"?\\s",
+      ],
+    },
+  ],
+
+  packageRules: [
+    // One update each, not a patch and a minor (both go in the weekly bundle).
+    { matchDepNames: ["flux-operator"], separateMinorPatch: false },
+    { matchManagers: ["github-actions"], separateMinorPatch: false },
+
+    // --- Weekly bundle: every patch, plus minors that can't touch the cluster ---
+    {
+      matchUpdateTypes: ["patch", "digest", "pin", "pinDigest"],
+      groupName: "weekly patches",
+    },
+    {
+      // flux-operator is 0.x with a minor every week or two, and only reaches a
+      // cluster through flux-bootstrap.yml. Actions never reach one.
+      // The slug is what the rule above produces (separateMinorPatch prefixes
+      // `patch-`); without it these land in a second weekly PR.
+      matchDepNames: ["flux-operator"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "weekly patches",
+      groupSlug: "patch-weekly-patches",
+    },
+    {
+      matchManagers: ["github-actions"],
+      matchUpdateTypes: ["minor", "patch", "digest", "pin", "pinDigest"],
+      groupName: "weekly patches",
+      groupSlug: "patch-weekly-patches",
+    },
+
+    // --- Calico: two pins (Flux and Ansible) that must never differ ---
+    {
+      matchDepNames: ["calico"],
+      matchUpdateTypes: ["minor", "major"],
+      groupName: "calico",
+    },
+
+    // --- Deliberate steps: listed on the dashboard, no PR until ticked ---
+    {
+      // Calico and k3s minors are a tested pair (ADR-0019). A Flux minor can't
+      // be downgraded.
+      matchDepNames: ["calico", "k3s", "flux-distribution"],
+      matchUpdateTypes: ["minor", "major"],
+      dependencyDashboardApproval: true,
+    },
+
+    // --- Versioning ---
+    {
+      matchDepNames: ["k3s"],
+      versioning: "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\+k3s(?<build>\\d+)$",
+    },
+    { matchDepNames: ["flux-distribution"], versioning: "docker" },
+
+    // --- What a merge does and doesn't do ---
+    {
+      matchDepNames: ["calico"],
+      prBodyNotes: ["**Calico:** restarts the network on every node. On a single node that is a short outage (~45 s for 3.32.4). Flux reports Ready before it finishes; check `kubectl get tigerastatus`."],
+    },
+    {
+      matchDepNames: ["nginx-gateway-fabric"],
+      prBodyNotes: ["**NGINX Gateway Fabric:** may move the Gateway API CRDs too. `vendor-autofix` commits them here if so; read that diff."],
+    },
+    {
+      matchDepNames: ["ceph-csi-operator"],
+      prBodyNotes: ["**ceph-csi-operator:** serves live storage. `vendor-autofix` commits the regenerated manifests here; read that diff."],
+    },
+    {
+      matchDepNames: ["k3s"],
+      prBodyNotes: ["**k3s:** only sets the version for newly built nodes. Running nodes update themselves within the minor and switch at their next reboot."],
+    },
+    {
+      matchDepNames: ["flux-operator", "flux-distribution"],
+      prBodyNotes: ["**Flux:** merging does not change a running cluster. Run `ansible/playbooks/flux-bootstrap.yml` afterwards."],
+    },
+  ],
+}
