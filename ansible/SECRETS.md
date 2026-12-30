@@ -457,9 +457,8 @@ never reads it (it reaches the cluster through `cluster-topology`):
 - **`base_domain` + `cloudflare_api_token` are one scope, the DNS zone.** A
   zone-scoped token cannot solve DNS-01 for another zone, so if one forks the
   other **must** fork with it (ADR-0035). One item makes that structural.
-  Per-cluster also fits name ownership: two clusters can't both own
-  `*.<base_domain>`. Subdomains of one zone (`<cluster>.example.net`) let one
-  parent-zone token serve every cluster; separate zones need one token each.
+  Each cluster has its own zone and its own token, so a test cluster cannot
+  issue for, or edit, another cluster's zone.
 - **`ceph_fs_name`, `ceph_mons`, `ceph_fsid` stay on `control-node`.** They
   describe the Proxmox Ceph, which every k8s cluster on that site shares, so a
   per-cluster vault would hold one copy per cluster. `render-ceph-setup.yml`
@@ -479,10 +478,9 @@ the field here, then force a sync (`gitops/CLAUDE.md`, "ESO + 1Password").
 There is no need to re-run Ansible, though doing so is harmless because both
 read the same field.
 
-⚠ **At cluster #2:** `base_domain` + the token take the DNS-zone shape
-(ADR-0035), as a vault edit in that cluster's `cert-manager` item. And
-the cephx users are fleet-wide names today. A second cluster on the same Ceph
-should get its own cephx users rather than a copy of these keys (ADR-0038).
+⚠ **Before a second cluster:** the cephx users are fleet-wide names today. A
+second cluster on the same Ceph should get its own cephx users rather than a
+copy of these keys (ADR-0038).
 
 ---
 

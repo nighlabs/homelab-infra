@@ -24,6 +24,20 @@
 # NOTE: the network *topology* is also described in the root CLAUDE.md — if the
 # goal is truly zero topology in git, that doc would need scrubbing too.
 
+# --- Which clusters a run acts on --------------------------------------------
+# Empty = every cluster in inventory/nodes.yml. Limit a run to one with
+# `-e cluster_filter=<cluster>`; works on site.yml and on each play it imports.
+# Plays loop over `target_clusters`, never `clusters`, when they CHANGE
+# something. render-frr-config.yml deliberately ignores it: pfSense takes one
+# complete config, so a filtered render would drop the other clusters' peers.
+#
+# A filter naming no cluster yields an EMPTY list, which loops would skip in
+# silence. tasks/assert-cluster-filter.yml turns that into a failure.
+cluster_filter: ""
+target_clusters: >-
+  {{ clusters.keys() | list if (cluster_filter | string | length) == 0
+     else (clusters.keys() | select('equalto', cluster_filter) | list) }}
+
 # --- DNS -------------------------------------------------------------------
 # Static resolvers, injected into eth0's networkd unit (ansible/CLAUDE.md "Node map and derivation").
 dns_servers: "{{ secrets.dns_servers.splitlines() | map('trim') | reject('equalto', '') | list }}"
@@ -297,22 +311,19 @@ kubeconfig_user_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/.kube/configs"
 # renovate: datasource=github-releases depName=calico packageName=projectcalico/calico
 calico_version: "v3.32.4"
 #
-# ⚠ DELIBERATELY FLEET-WIDE, unlike k3s_version — considered and rejected
-# 2026-08-16. The blocker isn't Calico, it's that `gitops/` has no per-cluster
-# dimension yet. k3s's version reaches a node through Ignition alone, so making
-# it per-cluster touched only Ansible. Calico's version is dual-owned: this pin
-# AND `gitops/infrastructure/calico/helmrelease.yaml` must be identical for Flux
-# to adopt the primed release without a diff war, and `gitops/crds/calico/
-# crds.yaml` is regenerated per version (v3.32 moved CRDs out of the chart).
-# Two clusters on different Calico versions therefore forks the CRD tier, the
-# HelmRelease, and values.yaml — i.e. a per-cluster gitops layout
-# (`clusters/<name>/`, the standard Flux pattern), which is a restructure worth
-# doing when a second cluster actually exists rather than in advance of one.
-# `gitops/deployment/<cluster>/` is that natural seam, and as of 2026-08-17 it is
-# actually keyed by CLUSTER (`testnode`) rather than by node — the Flux bootstrap
-# derives its sync path from `cluster_name`, so the rename was forced by making
-# the path derived instead of hand-kept. The rest of the per-cluster split
-# (`clusters/<name>/` for the CRD tier, HelmRelease and values) is still ahead.
+# ⚠ DELIBERATELY FLEET-WIDE, unlike k3s_version. k3s's version reaches a node
+# through Ignition alone, so a per-cluster pin touches only Ansible. Calico's is
+# dual-owned: this pin AND `gitops/infrastructure/calico/helmrelease.yaml` must
+# be identical for Flux to adopt the primed release without a diff war, and
+# `gitops/crds/calico/crds.yaml` is regenerated per version. Every cluster reads
+# that one shared tree, and per-cluster pins were rejected (ADR-0041): they would
+# fork the HelmRelease and 3 MB of CRDs.
+#
+# Clusters are staged by ARTIFACT TAG instead: the test cluster follows `latest`,
+# the others a promoted `stable` (not built yet). So clusters can briefly run
+# different Calico versions while this file holds one. ⚠ Bootstrap a `stable`
+# cluster from the promoted commit, or this pin primes a newer Calico than Flux
+# then applies.
 
 # --- Flux (playbooks/flux-bootstrap.yml) -----------------------------------
 # Flux is installed the "operator" way (ADR-0008, ADR-0028): Ansible helm-installs
@@ -535,11 +546,10 @@ cluster_bgp: >-
 # must fork together, and one item makes that structural.
 #
 # Per-cluster also answers the cluster-#2 problem: two clusters can't both own
-# `*.<base_domain>` (split-horizon DNS points the wildcard at ONE Gateway's LB
-# IP), so each cluster's vault carries its own, typically `<cluster>.` + the
-# zone with the token scoped to the parent zone, or a separate zone and token.
-# Which shape is ADR-0035's open zone question; either is a vault edit, not a
-# repo change.
+# the same hostnames under `*.<base_domain>`. Each cluster has its own DNS zone
+# and its own token scoped to that zone (ADR-0035), so a test cluster cannot
+# issue for, or edit, another cluster's zone. A new cluster is a vault edit,
+# not a repo change.
 #
 # Resolves per host from `cluster_name`; needs a play with
 # op_load_cluster_vaults: true. Its only consumer is the cluster-topology seed
@@ -552,11 +562,9 @@ base_domain: "{{ secrets['base_domain_' ~ cluster_name] }}"
 # Zone > DNS > Edit on that one zone — it can create TXT records for ACME
 # challenges, which is all cert-manager needs.
 #
-# ⚠ THIS IS ZONE-SCOPED, SO IT IS NOT A FLEET-WIDE VALUE IN PRINCIPLE — it only
-# looks like one while there is a single zone. The token is restricted in
-# Cloudflare to specific zone resources, so a token for zone A simply CANNOT
-# solve a DNS-01 challenge for zone B. That makes forking it a CORRECTNESS
-# constraint rather than a per-cluster-revocation nicety (ADR-0035).
+# ⚠ ZONE-SCOPED, and each cluster has its own zone, so each has its own token
+# (ADR-0035). Cloudflare restricts a token to specific zones: one for zone A
+# CANNOT solve a DNS-01 challenge for zone B.
 #
 # ⚠ LIVES IN THE CLUSTER'S PLATFORM VAULT (homelab-platform-<cluster>, item
 # `cert-manager`, label `cloudflare_api_token`), not in homelab-infra — the
@@ -564,12 +572,8 @@ base_domain: "{{ secrets['base_domain_' ~ cluster_name] }}"
 # both this play (seed at bootstrap) and that cluster's ESO (keeps the seeded
 # Secret current), so rotating it is one edit in 1Password (ADR-0038).
 #
-# It is scoped to whatever `base_domain` above is scoped to, and the two must
-# move together (which is why they share one 1Password item):
-#   - subdomains of ONE zone (`<cluster>.example.net`) -> one token scoped to
-#     the parent zone still serves every cluster and every site;
-#   - genuinely separate zones -> one token per zone, named on that axis.
-# Splitting one without the other gives a cluster that can name a hostname it
+# It and `base_domain` above must change together, which is why they share one
+# 1Password item. Splitting them gives a cluster that can name a hostname it
 # cannot get a certificate for.
 # Resolves per host from `cluster_name`; needs a play with
 # op_load_cluster_vaults: true (bootstrap-cluster.yml's Calico play).
@@ -645,8 +649,8 @@ ceph_csi:
 # ⚠ AT CLUSTER #2: the cephx entities (`ceph_csi.rbd_client`/`cephfs_client`)
 # are fleet-wide names today, so a second cluster on the same Ceph would hold
 # a COPY of the same key in its own vault. The per-cluster vault wants
-# per-cluster cephx users (and per-cluster caps) instead — same deferred bucket
-# as base_domain above.
+# per-cluster cephx users (and per-cluster caps) instead. Do this BEFORE a
+# second cluster is bootstrapped.
 ceph_k8s_rbd_key: "{{ secrets['ceph_k8s_rbd_key_' ~ cluster_name] }}"
 ceph_k8s_cephfs_key: "{{ secrets['ceph_k8s_cephfs_key_' ~ cluster_name] }}"
 

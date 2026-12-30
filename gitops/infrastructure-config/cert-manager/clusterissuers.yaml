@@ -1,6 +1,5 @@
 # ACME via Cloudflare DNS-01 (ADR-0013): valid public certs with NO inbound —
-# even internal-only services get real certs, and a wildcard serves the
-# internal view too. The API token Secret is Ansible-seeded into the
+# even internal-only services get real certs, from one wildcard. The API token Secret is Ansible-seeded into the
 # cert-manager namespace (bootstrap-secret tier — cert-manager sits upstream of
 # ESO, so ESO can never supply it on a from-scratch rebuild; whether ESO later
 # ADOPTS the Secret is open — docs/decisions/README.md, "Open questions").

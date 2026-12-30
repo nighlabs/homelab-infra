@@ -289,7 +289,14 @@ uv run ansible-playbook playbooks/bootstrap-cluster.yml \
                                               # wait for k3s + prime Calico
 uv run ansible-playbook playbooks/flux-bootstrap.yml \
                                               # install Flux, hand over the cluster
+uv run ansible-playbook site.yml \
+    -e cluster_filter=testnode                # any of the above, one cluster only
 ```
+
+`cluster_filter` works on `site.yml` and on each play it imports; empty means
+every cluster, and a name that matches nothing fails. It also limits which
+clusters' 1Password vaults are read. `render-frr-config.yml` ignores it on
+purpose, because pfSense takes one complete config covering every cluster.
 
 `site.yml` runs all four in order: build the template → provision the node
 shells (k3s bakes in via Ignition) → `bootstrap-cluster.yml` waits for k3s to
@@ -452,12 +459,34 @@ are asserted (`playbooks/tasks/load-node-map.yml`) before anything is created.
 
 ## Adding a cluster
 
-Add another key under `clusters:` in `inventory/nodes.yml` with its own `nodes:`
-and non-overlapping `node_number`s. Nothing else in the repo changes: the cluster
-key becomes its kubeconfig context and `ansible/.kube/<cluster>.config`, and
-`bootstrap-cluster.yml` elects that cluster its own bootstrap primary and primes
-its own Calico, and its kubeconfig lands beside the others in
-`~/.kube/configs/`. Untested against real hardware — only one cluster exists today.
+Untested against real hardware: only one cluster exists today. A new cluster
+needs all of these.
+
+**In the repo**
+
+1. A key under `clusters:` in `inventory/nodes.yml` with its own `index` and
+   non-overlapping `node_number`s. The kubeconfig, ASN, LoadBalancer range and
+   vault names all derive from the key and the `index`.
+2. `gitops/deployment/<cluster>/`, copied from an existing cluster, with
+   `sync.yaml` and `apps.yaml` pointing at the new cluster's own paths.
+3. `gitops/apps/<cluster>/kustomization.yaml`, listing the apps it runs.
+
+Both `gitops/` directories must be merged and in the signed artifact before
+`flux-bootstrap.yml` runs.
+
+**Outside the repo**
+
+4. 1Password: `k3s_token_<cluster>`, the two per-cluster vaults and their items,
+   and an ESO service account granted exactly those two vaults (`SECRETS.md`).
+5. A DNS zone, and a Cloudflare token scoped to it.
+6. pfSense: paste the regenerated FRR config and update the node alias.
+
+⚠ **Not ready for a second cluster yet:** the Ceph pool, subvolumegroup and cephx
+users have one fixed name each (`ceph_csi` in `vars.yml`), so two clusters would
+share them, and either could delete the other's volumes.
+
+Then run `site.yml -e cluster_filter=<cluster>` so the existing clusters are left
+alone.
 
 ## Verify (definition of done)
 

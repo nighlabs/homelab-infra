@@ -5,6 +5,7 @@
 #
 # Run:  ansible-playbook playbooks/provision-nodes.yml
 # One:  ansible-playbook playbooks/provision-nodes.yml -e node_filter=snoop-a2o
+# Or:   ansible-playbook playbooks/provision-nodes.yml -e cluster_filter=testnode
 - name: Provision Flatcar VM shells
   hosts: localhost
   gather_facts: false
@@ -20,6 +21,9 @@
       api_token_secret: "{{ proxmox_api_token_secret }}"
       validate_certs: "{{ proxmox_validate_certs }}"
   tasks:
+    - name: Check cluster_filter
+      ansible.builtin.include_tasks: tasks/assert-cluster-filter.yml
+
     # Secrets come from 1Password at run time (there is no
     # vault.yml). Must precede anything that touches a {{ secrets.* }} value.
     - name: Load secrets from the secret store
@@ -33,18 +37,21 @@
 
     - name: Select the nodes this run provisions
       vars:
-        all_nodes: "{{ nodes | dict2items }}"
+        all_nodes: >-
+          {{ nodes | dict2items
+             | selectattr('value.cluster', 'in', target_clusters) | list }}
       ansible.builtin.set_fact:
         target_nodes: >-
           {{ all_nodes if node_filter == ''
              else (all_nodes | selectattr('key', 'equalto', node_filter) | list) }}
 
-    - name: Assert node_filter matched a node in the map
+    - name: Assert the filters matched a node in the map
       ansible.builtin.assert:
         that:
           - target_nodes | length > 0
         fail_msg: >-
-          node_filter='{{ node_filter }}' matched nothing in inventory/nodes.yml
+          node_filter='{{ node_filter }}' with cluster_filter='{{ cluster_filter }}'
+          matched nothing in inventory/nodes.yml
           (known nodes: {{ nodes.keys() | list | join(', ') }}).
         quiet: true
 

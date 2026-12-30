@@ -1,5 +1,5 @@
 # The wildcard cert (ADR-0013): one cert, every view — DNS-01 means the same
-# valid public cert serves LAN, tailnet and tunnel paths, so no internal CA and
+# valid public cert serves LAN, VPN and tunnel paths, so no internal CA and
 # no TLS mismatch. Lives in nginx-gateway because the Gateway's certificateRefs
 # must resolve in its own namespace (same-namespace ref needs no ReferenceGrant).
 #

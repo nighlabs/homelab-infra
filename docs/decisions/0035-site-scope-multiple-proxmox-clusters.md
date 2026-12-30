@@ -1,7 +1,7 @@
 # ADR-0035: A third scope — **site** (one Proxmox cluster + its Ceph) — between fleet-wide and per-k3s-cluster
 
 - **Date:** 2026-09-12 (raised) · 2026-09-13 (three rules settled)
-- **Status:** **Open** — the site *implementation* is deferred until a second Proxmox cluster is real. ⚠ But three rules are **decided** and are not open: (1) suffix by owning scope, vaults are for access rather than naming; (2) `node_number` and hostnames stay globally unique **as a requirement**, not as a consequence; (3) `base_domain` and `cloudflare_api_token` are scoped together, on the DNS zone.
+- **Status:** **Open** — the site *implementation* is deferred until a second Proxmox cluster is real. ⚠ But three rules are **decided** and are not open: (1) suffix by owning scope, vaults are for access rather than naming; (2) `node_number` and hostnames stay globally unique **as a requirement**, not as a consequence; (3) `base_domain` and `cloudflare_api_token` are scoped together, on the DNS zone — and, decided 2026-12-30, **each cluster has its own separate zone and token**.
 - **Supersedes / related:** [ADR-0026](0026-per-cluster-derivation-from-index.md) (per-cluster derivation from `index` — the precedent this extends, and the record whose "one number to change" property must survive), [ADR-0034](0034-secrets-store-1password.md) (the store this is expressed in; its per-cluster apps vaults are a *different* axis — see below), [ADR-0033](0033-secrets-fact-broker.md) (the flat `secrets` namespace this relies on), [ADR-0006](0006-ceph-csi-external-proxmox-ceph.md) (ceph-csi against *the* existing Proxmox Ceph — singular, and that is the assumption), [ADR-0017](0017-static-addressing-no-dhcp.md) (node addressing derived from `node_number`), [ADR-0022](0022-pfsense-frr-raw-config-explicit-neighbors.md) (one pfSense/FRR). Code: `ansible/inventory/nodes.yml`, `ansible/inventory/group_vars/all/vars.yml`, `ansible/playbooks/tasks/load-node-map.yml`, `ansible/playbooks/render-ceph-setup.yml`, `ansible/playbooks/render-frr-config.yml`.
 
 ## Context
@@ -60,13 +60,16 @@ challenge for zone B. If `base_domain` ever forks, the token must fork with it �
 a correctness constraint, not a revocation nicety.
 
 The scope it belongs to is therefore neither site nor cluster but **the DNS
-zone**, and which of those that maps onto depends on a choice not yet made:
+zone**, and which of those that maps onto depends on a choice between two shapes:
 
 - **Subdomains of one zone** (`<cluster>.example.net`) — one zone, so **one
   token** scoped to the parent zone serves every cluster and every site. The
   token stays effectively fleet-wide.
 - **Genuinely separate zones per cluster or per site** — one token each, named
-  on whichever axis the zone follows.
+  on whichever axis the zone follows. **← Chosen 2026-12-30, per cluster.** A
+  test cluster then cannot issue for, or edit, the zone real services use. Both
+  values already live in each cluster's platform vault (ADR-0038), so this
+  needs no repo change.
 
 ⚠ So `base_domain` and `cloudflare_api_token` must be scoped **together and on
 the same axis**; splitting one without the other yields a cluster that can name

@@ -1,0 +1,13 @@
+---
+# Fail when `cluster_filter` (group_vars/all/vars.yml) names no cluster. Without
+# this a typo gives an empty `target_clusters`, every loop is skipped, and the
+# run goes green having done nothing. Needs `clusters` (inventory/nodes.yml) in
+# the including play's vars_files.
+- name: Assert cluster_filter matched a cluster
+  ansible.builtin.assert:
+    that:
+      - target_clusters | length > 0
+    fail_msg: >-
+      cluster_filter='{{ cluster_filter }}' matched nothing in inventory/nodes.yml
+      (known clusters: {{ clusters.keys() | list | join(', ') }}).
+    quiet: true
