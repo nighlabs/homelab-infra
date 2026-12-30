@@ -139,7 +139,7 @@ flatcar_template_name: "flatcar-stable"
 # through Ignition only (butane.yaml.j2, k3s-sysupdate.conf.j2), so per-cluster
 # k3s versions cost nothing on the Flux side.
 # renovate: datasource=github-releases depName=k3s packageName=flatcar/sysext-bakery extractVersion=^k3s-(?<version>v.+)$
-k3s_version_default: "v1.36.8+k3s1"
+k3s_version_default: "v1.36.2+k3s1"
 
 # k3s_minor is the systemd-sysupdate feature name / MatchPattern minor pin —
 # patch releases within it auto-apply, minor bumps are a deliberate change.
@@ -295,7 +295,7 @@ kubeconfig_user_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/.kube/configs"
 # pod-CIDR the operator uses lives in gitops/infrastructure/calico/values.yaml
 # (the single values source shared by both) and is asserted == k3s_cluster_cidr.
 # renovate: datasource=github-releases depName=calico packageName=projectcalico/calico
-calico_version: "v3.32.4"
+calico_version: "v3.32.1"
 #
 # ⚠ DELIBERATELY FLEET-WIDE, unlike k3s_version — considered and rejected
 # 2026-08-16. The blocker isn't Calico, it's that `gitops/` has no per-cluster

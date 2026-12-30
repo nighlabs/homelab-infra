@@ -1,0 +1,25 @@
+name: zz-selftest
+on:
+  push:
+    branches: ['renovate/selftest']
+permissions:
+  contents: read
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {persist-credentials: false}
+      - run: npx --yes --package renovate@45.60.1 -- renovate-config-validator --strict .github/renovate.json5
+      - env:
+          RENOVATE_GITHUB_COM_TOKEN: ${{ github.token }}
+          RENOVATE_FORCE: '{"schedule":["at any time"]}'
+          LOG_LEVEL: debug
+          LOG_FORMAT: json
+        run: |
+          npx --yes --package renovate@45.60.1 -- renovate --platform=local --dry-run=full --report-type=file --report-path=/tmp/report.json > /tmp/log.json 2>/tmp/err || true
+          tail -5 /tmp/err
+          echo "=== WARNINGS"; jq -r 'select(.level>=40)|.msg' /tmp/log.json | sort | uniq -c
+          echo "=== DEPS"; jq -r '.repositories[].packageFiles|to_entries[]|.key as $m|.value[]|.packageFile as $f|.deps[]|"\($m) \(.depName) \(.currentValue) \(.skipReason//"") -> \([.updates[]?|"\(.updateType):\(.newValue//.newVersion)[\(.branchName//"")]\(if .pendingChecks then " PENDING" else "" end)"]|join(", ")) \([.warnings[]?.message]|join(";"))"' /tmp/report.json
+          echo "=== BRANCHES"; jq -r '.repositories[].branches[]?|"\(.branchName) | \(.prTitle) | \(.result) | \([.upgrades[]|"\(.depName)@\(.packageFile):\(.newValue//.newVersion)"]|join(", "))"' /tmp/report.json
