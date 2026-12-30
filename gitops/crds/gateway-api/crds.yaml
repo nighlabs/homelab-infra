@@ -1,4 +1,4 @@
-# Gateway API CRDs (standard channel, bundle v1.7.0) — VENDORED, do not hand-edit.
+# Gateway API CRDs (standard channel) — VENDORED, do not hand-edit.
 #
 # WHY THIS FILE EXISTS: the Gateway API CRDs belong to no chart. NGF's Helm
 # chart ships only NGF's OWN CRDs (NginxProxy, ClientSettingsPolicy, ...);
@@ -26,10 +26,7 @@
 # infrastructure/nginx-gateway-fabric/ocirepository.yaml `ref.tag`, same
 # commit):
 #
-#   kubectl kustomize \
-#     "https://github.com/nginx/nginx-gateway-fabric/config/crd/gateway-api/standard?ref=v<X.Y.Z>" \
-#     > gitops/crds/gateway-api/crds.yaml
-#   # then re-prepend this header
+#   scripts/vendor.sh        # CI fails the PR if this file is stale
 #
 # Rendered from: nginx-gateway-fabric v2.9.2 (Gateway API bundle v1.7.0)
 apiVersion: apiextensions.k8s.io/v1

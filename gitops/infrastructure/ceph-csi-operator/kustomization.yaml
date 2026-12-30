@@ -13,10 +13,9 @@ kind: Kustomization
 # where kustomize-controller applies them server-side. Same admission rule that
 # put Calico's and Gateway API's CRDs there.
 #
-# Vendored verbatim from ceph-csi-operator v1.0.4 `deploy/multifile/`:
-#   curl -sfL https://raw.githubusercontent.com/ceph/ceph-csi-operator/v1.0.4/deploy/multifile/operator.yaml  -o operator.yaml
-#   curl -sfL https://raw.githubusercontent.com/ceph/ceph-csi-operator/v1.0.4/deploy/multifile/csi-rbac.yaml   -o csi-rbac.yaml
-# Bump BOTH, plus ../../crds/ceph-csi/crd.yaml, in the SAME commit — the CRD
+# Vendored verbatim from ceph-csi-operator's `deploy/multifile/`, at the version
+# in scripts/vendor-versions.env. To bump, change it there and run
+# scripts/vendor.sh, which also rewrites ../../crds/ceph-csi/crd.yaml — the CRD
 # schema and the controller that reads it are one unit.
 #
 # ⚠ Never hand-edit the vendored files. Everything environment-specific is a CR

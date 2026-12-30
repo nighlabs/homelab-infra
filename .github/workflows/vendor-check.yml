@@ -1,0 +1,30 @@
+name: vendor-check
+
+# Fails a PR whose vendored CRDs/manifests don't match their pinned versions, or
+# whose two Calico pins differ. Read-only: fix with scripts/vendor.sh.
+#
+# No `paths:` filter, so this can be made a required check: a filtered workflow
+# that doesn't run leaves a required check pending forever.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  vendor-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint the script
+        run: shellcheck -x scripts/vendor.sh
+
+      # helm, kubectl, git and curl are preinstalled on the runner image.
+      - name: Check vendored files against their pins
+        run: scripts/vendor.sh --check
