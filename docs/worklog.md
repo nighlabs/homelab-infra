@@ -13,6 +13,45 @@ and private-range ASNs are fine.
 
 ---
 
+## 2026-12-30 — k3s 1.36.8 on `snoop-a2o`; the download unit had been downgrading k3s
+
+**Related:** PR #34 · [ADR-0005](decisions/0005-flatcar-k3s-sysext-ignition-config-drive.md)
+
+The node was running k3s 1.36.2 although unattended patch updates had worked.
+The node's journal gives the sequence:
+
+| Date (UTC) | Event |
+|---|---|
+| 09-14 | provisioned on 1.36.2; next boot runs 1.36.4 |
+| 10-23 | boots 1.36.5 |
+| 11-25 | sysupdate installs 1.36.6 and deletes the 1.36.2 image (`InstancesMax=3`) |
+| 12-15 | reboot: `k3s-sysext-download.service` finds the seed image missing, re-downloads it, re-points `/etc/extensions/k3s.raw` → **1.36.2** |
+| 12-18 | sysupdate installs 1.36.8, deleting the seed again; the reboot that evening downgrades again |
+
+**Cause:** the unit's `ConditionPathExists` tested for the *seed version's* file
+instead of for any active image. **Why it was silent:** sysupdate looks at the
+newest image on disk, not the active link, so it kept logging "No update needed".
+
+**Fix:** gate on `/etc/extensions/k3s.raw`. Applied by hand on `snoop-a2o`
+(existing nodes don't re-read the template) and the link pointed at the 1.36.8
+image already on disk, after checking its sha256 against upstream. Proxmox
+snapshot with RAM taken first (`pre-k3s-1-36-8`).
+
+**Verified:** node Ready on `v1.36.8+k3s1` 50 s after the reboot command; the
+download unit logged *skipped, unmet condition*; all pods, Flux tiers and
+`tigerastatus` healthy within about 2 min; BGP `Established`, HTTPS chain valid,
+secrets-encryption still enabled. containerd is 2.3.8, CoreDNS 1.15.0.
+
+**Not yet verified:** first boot of a new node with the changed condition (the
+owed from-scratch `site.yml`), and an unattended update surviving the seed's
+deletion. **Still exposed:** the 2026-12-22 containerd advisories need 2.3.9,
+which no k3s 1.36 release ships yet.
+
+**Also found:** the automation token has no `VM.Snapshot`, so snapshots are
+taken in the Proxmox UI.
+
+---
+
 ## 2026-12-30 — Security upgrades rolled out by Flux alone: Calico, cert-manager, ESO, NGF
 
 **Related:** PR #31 (Python toolchain) · PR #32 (`27ab0f5`) · artifact `latest@sha256:…439385e5102b`
