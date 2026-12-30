@@ -138,7 +138,7 @@ flatcar_template_name: "flatcar-stable"
 # Unlike the Calico version, nothing in gitops/ consumes this: it reaches a node
 # through Ignition only (butane.yaml.j2, k3s-sysupdate.conf.j2), so per-cluster
 # k3s versions cost nothing on the Flux side.
-k3s_version_default: "v1.36.2+k3s1"
+k3s_version_default: "v1.36.8+k3s1"
 
 # k3s_minor is the systemd-sysupdate feature name / MatchPattern minor pin —
 # patch releases within it auto-apply, minor bumps are a deliberate change.

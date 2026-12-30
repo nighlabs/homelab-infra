@@ -57,7 +57,7 @@ all-in-one k3s server), all of it from a single from-scratch
 - **Flatcar VM** — two NICs (DMZ + Ceph public at MTU 8996), separate data
   disk, key-only SSH, fully static addressing; the Ignition snippet is destroyed
   after first boot.
-- **k3s `v1.36.2`** via the Flatcar sysext, secrets-encryption on from boot 1,
+- **k3s `v1.36.8`** via the Flatcar sysext, secrets-encryption on from boot 1,
   unattended patch updates proven.
 - **Calico `v3.32.4`** — eBPF dataplane (no kube-proxy), BGP-routed pods with no
   encapsulation, LoadBalancer IPs allocated by Calico and advertised over BGP to
