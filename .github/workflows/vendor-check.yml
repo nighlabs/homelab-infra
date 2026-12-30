@@ -8,7 +8,6 @@ name: vendor-check
 
 on:
   pull_request:
-  workflow_dispatch:   # vendor-autofix starts it on Renovate branches
 
 permissions:
   contents: read
