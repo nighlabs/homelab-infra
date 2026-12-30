@@ -638,8 +638,9 @@ a public resolver's place, while LE validates only public DNS; the firewall's
   NGF's `NginxProxy` `RewriteClientIP` (`mode: XForwardedFor`,
   `trustedAddresses` = the cloudflared source, `setIPRecursively: true`),
   trusting **only** cloudflared.
-- **Tailscale:** subnet routers SNAT by default — `--snat-subnet-routes=false`
-  plus a return route to `100.64.0.0/10` to keep the tailnet client IP.
+- **VPN path (type open, §4.9):** the client IP survives only if the VPN endpoint
+  does not SNAT. Tailscale subnet routers do by default: they need
+  `--snat-subnet-routes=false` plus a return route to `100.64.0.0/10`.
 
 ### 4.8 DNS
 
@@ -651,7 +652,7 @@ token scoped to it
 
 ### 4.9 External access
 
-*Status: designed.* **Cloudflare Tunnel (apps) + Tailscale (admin).**
+*Status: designed.* **Cloudflare Tunnel (apps) + a VPN (admin).**
 
 - **Cloudflare Tunnel** carries all app traffic, from home or away, with no port
   forwarding: outbound-only → the shared Gateway, with Cloudflare Access on
@@ -660,17 +661,17 @@ token scoped to it
 - **The home network has no general access to the LoadBalancer range.** pfSense
   allows it only for administration and named exceptions, each one DNS record
   and one firewall rule.
-- **Tailscale** is the human/remote-access layer for admin tools, which get no
-  public hostname. It is not an inter-tier data path, and is the candidate to
-  replace the separate WireGuard.
+- **A VPN** is the remote-access layer for admin tools, which get no public
+  hostname. WireGuard or Tailscale is still open (ADR-0042). It is not an
+  inter-tier data path.
 - Apps are unavailable at home during an internet outage. Accepted.
 
 ### 4.10 Inter-tier hop, Mac access & security
 
-- **LiteLLM → Mac stays on the LAN — not Tailscale.** One switch-hop apart;
+- **LiteLLM → Mac stays on the LAN — not a VPN.** One switch-hop apart;
   LiteLLM reaches the Mac at a stable LAN name. The Mac sits on its own VLAN
   with a firewall rule allowing only the cluster to reach `:8080`. If the Mac
-  ever leaves the LAN, repoint `api_base` at the tailnet name — a one-line
+  ever leaves the LAN, repoint `api_base` at its VPN name — a one-line
   change bought later.
 - **Do not** expose the Mac's llama-swap endpoint publicly. Public exposure (if
   any) is the LiteLLM gateway or Open WebUI, behind TLS + auth.
@@ -749,7 +750,7 @@ rebuildability. Evidence for every ✅ is in [`worklog.md`](worklog.md).
    Then ⬜ Postgres + Redis →
    LiteLLM → confirm a chat completion routes end-to-end to the Mac.
 7. ⬜ **Then:** Qdrant → RAG/orchestrator → Open WebUI → OTel Collector.
-8. ⬜ **External access:** Cloudflare Tunnel → Gateway, Tailscale for admin
+8. ⬜ **External access:** Cloudflare Tunnel → Gateway, a VPN for admin
    tools, LoadBalancer range closed to the home network; verify source-IP
    preservation on both paths.
 9. ⬜ **Add the CP taint and provision workers** (1 CP + 3 workers). Node 2's
@@ -806,6 +807,8 @@ Operational layers beyond the core design. Decided; implementation pending.
 Tracked with status **Open** or **Proposed** in the
 [decisions index](decisions/README.md):
 
+- WireGuard or Tailscale for remote admin access
+  ([ADR-0042](decisions/0042-cloudflare-by-default-no-split-dns.md)).
 - Flatcar OS update policy — default auto-reboot vs a k8s-aware drain
   ([ADR-0030](decisions/0030-flatcar-os-update-policy.md)).
 - Dropping Helm for Calico in favour of a manifest install

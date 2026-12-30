@@ -1,7 +1,7 @@
 # ADR-0013: Edge: NGINX Gateway Fabric, cert-manager DNS-01 wildcard, split-horizon DNS, Cloudflare Tunnel + Tailscale, source-IP preservation
 
 - **Date:** 2026-07 (initial design)
-- **Status:** **Partially superseded by [ADR-0042](0042-cloudflare-by-default-no-split-dns.md) (split-horizon DNS, and local access not depending on the WAN).** The rest is Accepted — ingress + certs implemented (NGF + shared Gateway + DNS-01 wildcard, 2026-09-05, see worklog); external access (Tunnel/Tailscale) not yet
+- **Status:** **Partially superseded by [ADR-0042](0042-cloudflare-by-default-no-split-dns.md) (split-horizon DNS, local access not depending on the WAN, and Tailscale as the settled choice for remote access).** The rest is Accepted — ingress + certs implemented (NGF + shared Gateway + DNS-01 wildcard, 2026-09-05, see worklog); external access not yet
 - **Supersedes / related:** [ADR-0012](0012-metallb-bgp.md) → [ADR-0018](0018-calico-bgp-replaces-metallb.md) (where the Gateway's LoadBalancer IP comes from); [ADR-0011](0011-cluster-cidrs-never-cgnat.md); [ADR-0024](0024-calico-ebpf-dataplane-no-kube-proxy.md) (changes the source-IP story); `../architecture.md` §4.5–§4.10
 
 ## Context

@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-30
 - **Status:** Accepted — not yet implemented (the tunnel is not deployed)
-- **Supersedes / related:** partially supersedes [ADR-0013](0013-ingress-certs-dns-external-access.md): its split-horizon DNS and the rule that local access must not depend on the WAN. Its ingress, certificate, Tailscale and source-IP decisions stand. Related: [ADR-0018](0018-calico-bgp-replaces-metallb.md) (the LoadBalancer range), [ADR-0035](0035-site-scope-multiple-proxmox-clusters.md) (one DNS zone per cluster). Design: `../architecture.md` §4.7–§4.9.
+- **Supersedes / related:** partially supersedes [ADR-0013](0013-ingress-certs-dns-external-access.md): its split-horizon DNS, the rule that local access must not depend on the WAN, and its choice of Tailscale for remote access (now **Open**). Its ingress, certificate and source-IP decisions stand. Related: [ADR-0018](0018-calico-bgp-replaces-metallb.md) (the LoadBalancer range), [ADR-0035](0035-site-scope-multiple-proxmox-clusters.md) (one DNS zone per cluster). Design: `../architecture.md` §4.7–§4.9.
 
 ## Context
 
@@ -30,7 +30,14 @@ the same names, the same route and the same Cloudflare Access rules.
 - **Tunnel traffic goes to the shared Gateway.** An app whose domain is outside
   its cluster's zone may be sent straight to its Service instead. That avoids a
   second certificate and a token for another zone.
-- **Admin tools have no public hostname.** They are reached over Tailscale.
+- **Admin tools have no public hostname.** They are reached from the
+  home network or over a VPN, through firewall rules that admit only
+  administration.
+- **Which VPN is open: WireGuard or Tailscale.** Nothing here depends on the
+  answer. WireGuard would end on the router, with no third party and nothing
+  running in the cluster. Tailscale handles keys and NAT traversal itself, but
+  its iPhone client has broken iMessage here. Test that on the actual phone
+  before choosing it.
 - **An exception is one DNS record and one firewall rule**, for a stated reason.
   Expected candidates: WebRTC media, which does not pass through the tunnel's
   HTTP hostnames, and LiteLLM if Cloudflare's response timeout or the privacy of
@@ -43,7 +50,7 @@ the same names, the same route and the same Cloudflare Access rules.
   outage tolerance nobody needs.
 - **Split DNS for a few names from the start.** The same moving parts before any
   app has shown it needs them.
-- **Tailscale for all home access.** Every device would need the client.
+- **A VPN for all home access.** Every device would need the client.
 
 ## Consequences
 
