@@ -1,7 +1,7 @@
 # ADR-0015: Backups: NAS as S3 target (Velero, CNPG Barman, Qdrant snapshots); crown-jewels / break-glass
 
 - **Date:** 2026-07 (initial design)
-- **Status:** Accepted — not yet implemented
+- **Status:** Accepted — not yet implemented. [ADR-0043](0043-k8up-to-append-only-restic-server-on-the-nas.md) (**Proposed**) would replace its S3 target, Velero and Barman
 - **Supersedes / related:** [ADR-0006](0006-ceph-csi-external-proxmox-ceph.md) (backups deliberately leave Ceph); [ADR-0009](0009-secrets-aescbc-and-eso-bitwarden.md); [ADR-0027](0027-control-node-secrets-bws-runtime.md) (the BWS export is the offline copy); `../architecture.md` §8
 
 ## Context
