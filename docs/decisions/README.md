@@ -70,6 +70,7 @@ Rules:
 | [0038](0038-three-vaults-platform-secrets-seed-and-sync.md) | 2026-10-04 | Three vaults by lifecycle and reader (`homelab-infra` / `homelab-platform-<cluster>` / `homelab-apps-<cluster>`); ESO keeps the Ansible-seeded platform Secrets current with `creationPolicy: Merge` | Accepted, verified live (2026-10-05); partially supersedes 0034, decides the adoption question |
 | [0039](0039-helm-installs-crds-over-the-apply-limit.md) | 2026-10-04 | The 262144-byte limit is client-side apply's annotation; Helm installs larger CRDs, so ESO's come from its chart | Accepted, verified (server dry-run); corrects 0020/0031's rationale |
 | [0040](0040-whether-infrastructure-config-splits-per-domain.md) | 2026-10-04 | Whether `infrastructure-config` splits into per-domain Kustomizations | **Open** — decide after a real ESO refresh failure or at cluster #2 |
+| [0041](0041-renovate-for-pins-dependabot-for-python.md) | 2026-12-30 | Renovate bumps cluster, Ansible and Actions pins; Dependabot keeps Python; more clusters are upgraded by promoting one artifact | Accepted — Renovate tested; promotion not yet implemented |
 
 ### Open questions without a record yet
 

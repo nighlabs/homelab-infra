@@ -267,7 +267,10 @@ Calico CRs, so they're plain manifests — they can't go through `valuesFrom`.
 
 ## Conventions
 
-- Chart versions are pinned literally (Renovate bumps them); never floating.
+- Chart versions are pinned literally, never floating. Renovate bumps them, but
+  **only if a `# renovate:` marker sits directly above the version** (ADR-0041),
+  so a new component needs one. Follow GitHub releases, not the OCI registry:
+  those have no release dates, and the update would be held forever.
 - HelmRelease `releaseName` + namespace are explicit and stable — they're the
   adoption key when a release is Ansible-primed first.
 - A controller that needs shared Helm values across Ansible + Flux uses the
