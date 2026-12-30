@@ -57,7 +57,7 @@ not applied. The same is true today of a cert renewal failure (the
   *changes* to `apps` can be held back.
 - **Even that needs a coincidence:** the outage has to overlap a platform
   secret's 24h refresh, while an app fix is needed that cannot wait. ESO retries
-  at least every ~17 minutes, so the tier recovers soon after the vendor does.
+  at least every ~7 minutes, so the tier recovers soon after the vendor does.
 - **Option 2 would not remove the gate.** `apps` would still depend on
   `secrets`; the split only says which domain failed.
 - **Workaround if it ever happens:** apply the fix with `kubectl`, and merge the

@@ -39,7 +39,7 @@ Rules:
 | [0012](0012-metallb-bgp.md) | Load balancer: MetalLB in BGP mode | **Superseded by 0018** |
 | [0013](0013-ingress-certs-dns-external-access.md) | Edge: NGINX Gateway Fabric, cert-manager DNS-01 wildcard, split-horizon DNS, Cloudflare Tunnel + Tailscale | **Partially superseded by 0042 (split-horizon DNS, Tailscale)** — ingress + certs implemented (2026-09-05); external access not yet |
 | [0014](0014-observability-managed-backend.md) | Observability: vendor-neutral collector in-cluster, managed backend out-of-band | Accepted — not yet implemented |
-| [0015](0015-backups-nas-s3-and-break-glass.md) | Backups: NAS as S3 target; crown-jewels / break-glass | Accepted — not yet implemented |
+| [0015](0015-backups-nas-s3-and-break-glass.md) | Backups: NAS as S3 target; crown-jewels / break-glass | Accepted — not yet implemented; 0043 (Proposed) would replace the S3 target and tools |
 
 ### Implementation (2026-07-07 onward)
 
@@ -72,6 +72,7 @@ Rules:
 | [0040](0040-whether-infrastructure-config-splits-per-domain.md) | 2026-10-04 | Whether `infrastructure-config` splits into per-domain Kustomizations | Accepted (2026-12-30): **no**, keep one tier — an outage only delays changes to `apps` |
 | [0041](0041-renovate-for-pins-dependabot-for-python.md) | 2026-12-30 | Renovate bumps cluster, Ansible and Actions pins; Dependabot keeps Python; more clusters are upgraded by promoting one artifact | Accepted — Renovate live; promotion not yet implemented |
 | [0042](0042-cloudflare-by-default-no-split-dns.md) | 2026-12-30 | Every client reaches apps through Cloudflare; no split DNS; direct access only by named exception | Accepted — not yet implemented; VPN for admin access **Open**; partially supersedes 0013 |
+| [0043](0043-k8up-to-append-only-restic-server-on-the-nas.md) | 2026-12-30 | App data is backed up by K8up to an append-only restic server on the NAS | **Proposed** — accept after restore tests; would partially supersede 0015 |
 
 ### Open questions without a record yet
 

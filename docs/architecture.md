@@ -789,6 +789,9 @@ Operational layers beyond the core design. Decided; implementation pending.
   recovery code, a periodic encrypted vault export, an offsite copy of the
   repo, the data backups) go to offline backup. ⚠ ADR-0015's break-glass
   argument survives the store change; only the export mechanism differs.
+  **Proposed replacement** for the S3 target, Velero and Barman: K8up to an
+  append-only restic server on the NAS
+  ([ADR-0043](decisions/0043-k8up-to-append-only-restic-server-on-the-nas.md)).
 - **Dependency currency — Renovate, plus Dependabot for Python**
   ([ADR-0041](decisions/0041-renovate-for-pins-dependabot-for-python.md)).
   Renovate tracks every version with a `# renovate:` marker above it (Flux
