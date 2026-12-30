@@ -13,6 +13,38 @@ and private-range ASNs are fine.
 
 ---
 
+## 2026-12-30 — Renovate live; vendored files regenerate themselves
+
+**Related:** PR #35 (`scripts/vendor.sh`, required `vendor-check`) · PR #37 (Renovate, `vendor-autofix`) · [ADR-0041](decisions/0041-renovate-for-pins-dependabot-for-python.md)
+
+Docs had said Renovate bumps the pins, but no config existed. It now tracks nine
+marked pins plus GitHub Actions.
+
+**Verified:**
+- `scripts/vendor.sh` reproduces all five committed vendored files, on macOS and
+  in CI. `vendor-check` is a required check on `main`.
+- Dry run (Renovate 45.60.1) with old pins put back: every pin found, and
+  flux-operator 0.66.0, released that day, held back by the 3-day wait.
+- Test PR #36: `vendor-autofix` regenerated the Calico and Gateway API CRDs in a
+  signed commit and the PR became mergeable. The commit before it failed.
+- Hosted app: the dashboard (issue #38) lists all nine pins. Calico, k3s and
+  Flux minors wait for approval; everything else waits for Monday.
+
+**Failures found:**
+- Starting `vendor-check` by `workflow_dispatch` after an auto-fix passes, but
+  GitHub does not count it towards the PR, which stayed `BLOCKED`. The auto-fix
+  job now runs the check itself and posts it as a commit status.
+- `separateMinorPatch` split the weekly bundle into two PRs. Fixed with an
+  explicit `groupSlug`.
+- The hosted app started in **Silent** mode: jobs succeed, but nothing reaches
+  GitHub. Switched to Interactive in the Mend portal. That setting is not in
+  Git, so check it first if Renovate goes quiet.
+
+**Not yet verified:** `vendor-autofix` on a branch Renovate itself pushed. The
+first weekly bundle (due 2027-01-04, includes ceph-csi-operator 1.0.5) tests it.
+
+---
+
 ## 2026-12-30 — k3s 1.36.8 on `snoop-a2o`; the download unit had been downgrading k3s
 
 **Related:** PR #34 · [ADR-0005](decisions/0005-flatcar-k3s-sysext-ignition-config-drive.md)
