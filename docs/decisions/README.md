@@ -75,7 +75,7 @@ Rules:
 | [0043](0043-k8up-to-append-only-restic-server-on-the-nas.md) | 2026-12-30 | App data is backed up by K8up to an append-only restic server on the NAS | **Proposed** — accept after restore tests; would partially supersede 0015 |
 | [0044](0044-per-cluster-ceph-pool-group-and-users.md) | 2026-12-30 | Each cluster gets its own Ceph pool, subvolumegroup and cephx users; a `Retain` RBD class | Accepted, verified on `testnode`; extends 0006 |
 | [0045](0045-floating-vms-with-a-preferred-home-host.md) | 2026-12-31 | Kubernetes VMs float between Proxmox hosts through Proxmox HA, each with a preferred home | Accepted — not yet used by any VM; extends 0004 |
-| [0046](0046-k8s-cephx-keys-stay-on-aes-until-kernel-7.md) | 2026-12-31 | Kubernetes cephx keys stay on the `aes` cipher until nodes run kernel 7.0 | Accepted; extends 0006, 0044 |
+| [0046](0046-k8s-cephx-keys-stay-on-aes-until-kernel-support.md) | 2026-12-31 | Kubernetes cephx keys stay on the `aes` cipher until node kernels support `aes256k` (6.18.66+) | Accepted; extends 0006, 0044 |
 
 ### Open questions without a record yet
 

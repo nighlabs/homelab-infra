@@ -138,7 +138,7 @@ fi
 # a silent cap change is how you get a driver that works until it doesn't.
 #
 # ⚠ `--key_type aes` is deliberate. The node's kernel mounts these volumes, and
-# it can't use an `aes256k` key before Linux 7.0 (ADR-0046).
+# it can't use an `aes256k` key before Linux 6.18.66 (ADR-0046).
 say "cephx users"
 
 create_user() {
