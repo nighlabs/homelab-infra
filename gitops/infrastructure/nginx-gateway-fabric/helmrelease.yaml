@@ -25,6 +25,26 @@ spec:
       retries: 3
   values:
     nginx:
+      # Two data-plane pods on different nodes, so losing a node doesn't take
+      # down all ingress. Single-node clusters patch this to 1
+      # (deployment/<cluster>/infrastructure.yaml).
+      replicas: 2
+      pod:
+        topologySpreadConstraints:
+          - maxSkew: 1
+            topologyKey: kubernetes.io/hostname
+            # Never two on one node while another usable node has none. If only
+            # one node is usable, both still schedule there.
+            whenUnsatisfiable: DoNotSchedule
+            # Count only nodes the pods can use: not the tainted control plane,
+            # and not a node that is down.
+            nodeTaintsPolicy: Honor
+            labelSelector:
+              matchLabels:
+                gateway.networking.k8s.io/gateway-name: gateway
+            # Spread each rollout by itself, ignoring the pods it replaces.
+            matchLabelKeys:
+              - pod-template-hash
       service:
         # The data-plane LoadBalancer Service NGF creates per Gateway. Its IP
         # comes from Calico's LB IPAM pool and is advertised over BGP
