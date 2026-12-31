@@ -468,25 +468,34 @@ are asserted (`playbooks/tasks/load-node-map.yml`) before anything is created.
 
 ## Patching a Proxmox host
 
-Floating VMs (`ha: true`) move off and come back by themselves, if you use
-maintenance mode. ⚠ A plain reboot does **not** move them: they stop and wait.
+Floating VMs (`ha: true`) move off and come back by themselves. Maintenance mode
+keeps the host empty until you say otherwise. A plain reboot also moves them,
+because this cluster sets `ha: shutdown_policy=migrate` in Proxmox's
+`datacenter.cfg`; ⚠ under Proxmox's default policy they would stop and wait.
 
 ```bash
 ha-manager crm-command node-maintenance enable <host>
 ha-manager status        # wait until no service is left on <host>
-# patch, reboot, and wait for `ceph health` to be HEALTH_OK
+# patch, reboot, and wait for `ceph -s`: all mons and OSDs up, all PGs active+clean
 ha-manager crm-command node-maintenance disable <host>
 ```
 
 Finish one host, including Ceph recovery, before starting the next. VMs without
 `ha: true` are not moved.
 
+Migrating a floating VM by hand is refused ("not allowed on target node") while
+its home host is up, because HA would bring it straight back. To give it a new
+home, change `pve_host` and re-run `provision-nodes.yml -e node_filter=<node>`; HA
+then live-migrates it.
+
 To delete a floating VM, remove it from HA first: `ha-manager remove vm:<vmid>`.
 
 ## Adding a cluster
 
-Untested against real hardware: only one cluster exists today. A new cluster
-needs all of these.
+Not yet done against real hardware. A new cluster needs all of these.
+
+⚠ Once its key is in `inventory/nodes.yml`, a run without `cluster_filter` covers
+it too, and fails until its vaults and secrets exist. Always pass the filter.
 
 **In the repo**
 
@@ -495,11 +504,14 @@ needs all of these.
    vault names and Ceph names all derive from the key and the `index`. Give
    each worker a different `pve_host`.
 2. `gitops/deployment/<cluster>/`, copied from an existing cluster, with
-   `sync.yaml` and `apps.yaml` pointing at the new cluster's own paths.
+   `sync.yaml` and `apps.yaml` pointing at the new cluster's own paths, and
+   `source.yaml` following the `stable` tag (ADR-0041).
 3. `gitops/apps/<cluster>/kustomization.yaml`, listing the apps it runs.
 
-Both `gitops/` directories must be merged and in the signed artifact before
-`flux-bootstrap.yml` runs.
+Both `gitops/` directories must be merged, in the signed artifact, and promoted to
+`stable` (run the `gitops-promote` workflow) before `flux-bootstrap.yml` runs.
+Bootstrap from the promoted commit: Ansible primes Calico from your working tree,
+which must not be newer than what Flux then applies.
 
 **Outside the repo**
 

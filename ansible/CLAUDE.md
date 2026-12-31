@@ -47,9 +47,11 @@ scripts a human runs once — `../docs/proxmox-ceph-k8s-setup.md`. ⚠ Do **not*
 CRDs" into it — `bootstrap-cluster.yml` primes from the vendored file, so that's
 its own step (ADR-0020).
 
-After that, here: the control-plane taint, the agent/worker join path (only the
-server path is built), and the Mac role. Node 2's join is a **dataplane event**
-(ADR-0024, ADR-0018), not a capacity add.
+After that, here: building `nc-prod` (1 tainted control plane + 3 workers; in the
+inventory, not built) and the Mac role. Its first worker's join is a **dataplane
+event** (ADR-0024, ADR-0018), not a capacity add. Workers get
+`k3s-agent-config.yaml.j2` and `k3s-agent.service`; tested against a fake Proxmox
+only.
 
 ## What the plays do
 
@@ -282,8 +284,6 @@ Each of these produced a *silent-wrong* result, not a loud failure.
 - **`MatchPattern=` in `[Target]`** of `k3s-sysupdate.conf.j2` — sysupdate logs
   a harmless "lacks MatchPattern" warning each run; adding it explicitly
   silences it and drops the reliance on a default.
-- **Agent/worker join path** is not built; server-only flags in
-  `k3s-config.yaml.j2` must not reach an agent config.
 - **Tests still owed:** the real API blip during a Proxmox HA restart of the CP
   VM. (The ceph-csi PVC test is **done** — both classes provision, mount and
   reclaim; krbd maps `imageFeatures: layering` on Flatcar 6.12.102. Worklog

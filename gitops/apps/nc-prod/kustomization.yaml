@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# The workloads nc-prod runs. An app is defined once in apps/base/<app>/ and
+# runs on a cluster only if that cluster's list names it, e.g.
+# `- ../base/litellm`. crds/ and infrastructure*/ are shared by every cluster;
+# apps are not, because some must never run twice (one identity, one dataset).
+# Empty until the first workload lands.
+resources: []

@@ -244,8 +244,8 @@ token: <per-cluster join token, from 1Password>
 
 **CoreDNS** and **metrics-server** stay. There is **no kube-proxy** — Calico's
 eBPF dataplane replaces it ([ADR-0024](decisions/0024-calico-ebpf-dataplane-no-kube-proxy.md)).
-Agents will get the minimal join config (server URL + token), not the flags
-above — the agent path isn't built yet.
+Workers get only the server URL, the token and their `node-ip`
+(`k3s-agent-config.yaml.j2`), and run `k3s-agent.service`.
 
 The k3s datastore, embedded containerd and image cache live on a separate
 **data disk mounted at `/var/lib/rancher`** — k3s's *default* data-dir root, so
@@ -759,7 +759,7 @@ rebuildability. Evidence for every ✅ is in [`worklog.md`](worklog.md).
 8. ⬜ **External access:** Cloudflare Tunnel → Gateway, a VPN for admin
    tools, LoadBalancer range closed to the home network; verify source-IP
    preservation on both paths.
-9. ⬜ **Add the CP taint and provision workers** (1 CP + 3 workers). Node 2's
+9. ⬜ **Build `nc-prod`** (1 tainted CP + 3 workers). Its first worker's
    join is a **dataplane event** — the first moment the BGP mesh carries real
    traffic, and mixed eBPF/iptables nodes are unsupported.
 10. ✅ **Ceph:** dedicated k8s pool per cluster (unknown to PVE) + a

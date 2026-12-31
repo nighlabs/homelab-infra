@@ -51,8 +51,7 @@
 #                     brings it home afterwards.
 
 clusters:
-  # The single cluster today. A second one = another key here with its own
-  # `index`, its own nodes, and non-overlapping node_numbers.
+  # Disposable all-in-one cluster. Runs every change first (tag `latest`).
   testnode:
     # Cluster index — the one number every cluster-scoped BGP value derives
     # from (group_vars/all/vars.yml, "BGP / LoadBalancer"):
@@ -83,6 +82,47 @@ clusters:
       k8s-testnode:              # "all to one" — single all-in-one node
         node_number: 50          # final octet -> DMZ + Ceph-public IPs (bases vaulted)
         role: all-in-one
+        ha: true
+        pve_host: phoenix-1
         cores: 4
         memory_mb: 8192
+        data_disk_gb: 100
+
+  # Production. Follows the `stable` tag, so changes reach it only when promoted
+  # (ADR-0041). Losing one Proxmox host must leave room on the other two for its
+  # VMs, so check host memory before growing these.
+  nc-prod:
+    index: 2
+    nodes:
+      nc-prod-c1:
+        node_number: 60
+        role: control-plane      # tainted: no workloads
+        ha: true
+        pve_host: phoenix-1
+        cores: 2
+        memory_mb: 4096
+        data_disk_gb: 40
+      nc-prod-w1:
+        node_number: 61
+        role: worker
+        ha: true
+        pve_host: phoenix-1
+        cores: 6
+        memory_mb: 16384
+        data_disk_gb: 100
+      nc-prod-w2:
+        node_number: 62
+        role: worker
+        ha: true
+        pve_host: phoenix-2
+        cores: 6
+        memory_mb: 16384
+        data_disk_gb: 100
+      nc-prod-w3:
+        node_number: 63
+        role: worker
+        ha: true
+        pve_host: phoenix-3
+        cores: 6
+        memory_mb: 16384
         data_disk_gb: 100

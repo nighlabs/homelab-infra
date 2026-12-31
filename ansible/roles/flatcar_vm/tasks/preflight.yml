@@ -31,8 +31,7 @@
 
 # k3s roles: all-in-one / server / control-plane -> a k3s *server*; agent /
 # worker -> a k3s *agent*. A node with no `role` is a bare VM shell and
-# gets no k3s config at all. Only the server path is built today; the agent
-# branch is derived here but wired in the §6 multi-node step.
+# gets no k3s config at all.
 - name: "{{ hostname }} — assert role is a known value (if set)"
   ansible.builtin.assert:
     that:
@@ -55,6 +54,8 @@
     # k3s facts. k3s_enabled gates the whole k3s block in butane.yaml.j2.
     k3s_enabled: "{{ node.role is defined and node.role in ['all-in-one', 'server', 'control-plane', 'agent', 'worker'] }}"
     k3s_role: "{{ 'agent' if (node.role | default('')) in ['agent', 'worker'] else 'server' }}"
+    # The sysext ships one unit per role.
+    k3s_unit: "{{ 'k3s-agent' if (node.role | default('')) in ['agent', 'worker'] else 'k3s' }}"
     # Taint control-plane-only nodes; an all-in-one stays schedulable (the CP
     # taint is added when dedicated workers arrive — docs/architecture.md §7).
     k3s_taint: "{{ (node.role | default('')) in ['server', 'control-plane'] }}"
@@ -175,6 +176,27 @@
     k3s_tls_sans: "{{ k3s_tls_sans_by_cluster[node.cluster] | default([]) if k3s_enabled | bool else [] }}"
     k3s_version: "{{ eff_version if k3s_enabled | bool else '' }}"
     k3s_minor: "{{ eff_minor if k3s_enabled | bool else '' }}"
+
+# An agent joins through its cluster's first server node, the same one
+# bootstrap-cluster.yml picks. Set unconditionally, for the reason above.
+- name: "{{ hostname }} — find the server its cluster's agents join"
+  vars:
+    servers: >-
+      {{ nodes | dict2items | selectattr('value.cluster', 'equalto', node.cluster)
+         | selectattr('value.role', 'defined')
+         | selectattr('value.role', 'in', ['all-in-one', 'server', 'control-plane']) | list }}
+  ansible.builtin.set_fact:
+    k3s_server_ip: "{{ (dmz_network.subnet_base ~ '.' ~ servers[0].value.node_number) if servers else '' }}"
+
+- name: "{{ hostname }} — assert its cluster has a server to join"
+  ansible.builtin.assert:
+    that:
+      - k3s_server_ip | length > 0
+    fail_msg: >-
+      node '{{ hostname }}' is a worker, but cluster '{{ node.cluster }}' has no
+      server node (role control-plane, server or all-in-one) in inventory/nodes.yml.
+    quiet: true
+  when: k3s_enabled and k3s_role == 'agent'
 
 # minor ⊂ version, or the sysext seeded at provision time falls outside the
 # sysupdate MatchPattern that's supposed to keep it current — the node boots on

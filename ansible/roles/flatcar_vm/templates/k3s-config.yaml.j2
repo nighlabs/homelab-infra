@@ -1,8 +1,7 @@
 # k3s server config for {{ hostname }} — rendered from the node map, written to
 # /etc/rancher/k3s/config.yaml by Ignition and read by k3s.service on boot
-# (docs/architecture.md §3.1). SERVER config only; the agent join config (server URL +
-# token, k3s-agent.service) is the §6 multi-node step — this template is invoked
-# for k3s_role == 'server' nodes (all-in-one / control-plane).
+# (docs/architecture.md §3.1). SERVER nodes only (all-in-one / control-plane);
+# workers get k3s-agent-config.yaml.j2.
 
 # NB: no `data-dir` override on purpose. The data disk (vdb) is mounted at
 # k3s's DEFAULT data-dir root ({{ data_mount_point }}), so the datastore +

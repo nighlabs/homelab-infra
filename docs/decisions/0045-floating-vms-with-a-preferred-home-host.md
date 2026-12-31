@@ -1,7 +1,7 @@
 # ADR-0045: Kubernetes VMs float between Proxmox hosts, each with a preferred home
 
 - **Date:** 2026-12-31
-- **Status:** Accepted. Tested against a fake Proxmox API only; no VM uses it yet
+- **Status:** Accepted; `testnode` uses it. Live migration through HA verified (worklog 2026-12-31); moving off a host in maintenance is not yet tested with it
 - **Supersedes / related:** extends [ADR-0004](0004-cluster-shape-kine-single-cp-proxmox-ha.md) (Proxmox HA was for the control plane only; now workers too); [ADR-0006](0006-ceph-csi-external-proxmox-ceph.md) (shared storage is what makes moving cheap)
 
 ## Context
@@ -34,12 +34,15 @@ which should not disrupt Kubernetes.
 
 ## Consequences
 
+- **You can't move a floating VM by hand while its home host is up.** HA would only
+  bring it back, so Proxmox refuses with "not allowed on target node". Use
+  maintenance mode, or change `pve_host` and re-run the play.
 - ⚠ **HA arms a watchdog on every host running an HA VM.** If such a host loses
   cluster quorum for about a minute, it hard-resets, and every other VM on it goes
   down too.
-- ⚠ **A plain reboot does not move anything.** Under Proxmox's default shutdown
-  policy (`conditional`) HA VMs stop and wait for the host. Use maintenance mode,
-  or set the policy to `migrate`.
+- **A plain reboot moves VMs only because the shutdown policy is `migrate`** in
+  Proxmox's `datacenter.cfg`, which Ansible does not manage. ⚠ Under the default
+  (`conditional`) they would stop and wait for the host.
 - ⚠ **VMs use CPU type `host`,** which live-migrates safely only between hosts with
   the same CPU model and microcode. Patching can briefly make microcode differ.
 - **A dead host's worker restarts elsewhere,** so the remaining hosts need spare

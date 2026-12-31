@@ -13,6 +13,42 @@ and private-range ASNs are fine.
 
 ---
 
+## 2026-12-31 — testnode floats; ceph-csi 3.18.2; worker support and `nc-prod` written
+
+**Related:** [ADR-0045](decisions/0045-floating-vms-with-a-preferred-home-host.md) ·
+[ADR-0041](decisions/0041-renovate-for-pins-dependabot-for-python.md) ·
+[ADR-0046](decisions/0046-k8s-cephx-keys-stay-on-aes-until-kernel-support.md)
+
+**ceph-csi 3.17.0 → 3.18.2** through Flux. Data written to all three StorageClasses
+was read back intact by a second pod. New volumes stayed `Pending` for about two
+minutes after the upgrade: the new controller waits for the old one's
+leader-election lease (137 s) to expire.
+
+**Floating:** `provision-nodes.yml` registered the running testnode with HA without
+restarting it. Changing its home rule moved it to phoenix-2 and back:
+
+| | Out | Back |
+|---|---|---|
+| Migration time | 31 s | 30 s |
+| Pause reported by Proxmox | 38 ms | 64 ms |
+| Failed half-second probes, API and Gateway | 1 each | 1 each |
+| Failed volume writes | 0 | 0 |
+
+**Found:** `ha-manager migrate` to another host is refused while the home host is up.
+Failback would undo the move. Not a misconfiguration.
+
+**Written, not run for real:** worker (k3s agent) support, the promote workflow, and
+`nc-prod`'s inventory and Flux entries. Against a fake Proxmox, all four nodes were
+created on the right hosts with the right configs, a worker without a server was
+refused, and testnode's rendered Ignition was unchanged apart from comments.
+
+**`nc-prod` prerequisites:** its Ceph pool, subvolumegroup and users were created
+from the rendered scripts (verify 19/19, both keys `aes`); the stored keys match
+Ceph's by fingerprint. Its Cloudflare token sees only its own zone, and its ESO
+token exactly its two vaults. pfSense has the new neighbors.
+
+---
+
 ## 2026-12-31 — Proxmox's Ceph keys moved to `aes256k`; the Kubernetes keys stay on `aes`
 
 **Related:** [ADR-0046](decisions/0046-k8s-cephx-keys-stay-on-aes-until-kernel-support.md)

@@ -1,0 +1,11 @@
+# k3s agent (worker) config for {{ hostname }} — rendered from the node map,
+# written to /etc/rancher/k3s/config.yaml by Ignition and read by
+# k3s-agent.service. Only what an agent needs to join: CIDRs, CNI, kube-proxy and
+# add-on settings come from the server. Never add server-only flags here.
+
+# The cluster's first server node, on its DMZ address.
+server: https://{{ k3s_server_ip }}:6443
+token: {{ k3s_token }}
+
+# Pin node identity to the DMZ NIC (eth0), never the Ceph NIC (eth1).
+node-ip: {{ eth0_ip }}

@@ -1,0 +1,43 @@
+# Flux entrypoint for the CRD tier. Reconciled by the `flux-system` Kustomization
+# (sync.yaml) off the signed OCIRepository (source.yaml), same as its
+# infrastructure/apps siblings.
+#
+# This exists because Calico v3.32 removed CRDs from the tigera-operator chart
+# and they must be applied server-side — see gitops/crds/calico/crds.yaml.
+# `infrastructure` dependsOn this, so controllers never reconcile against a
+# cluster whose CRDs aren't Established yet.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: crds
+  namespace: flux-system
+spec:
+  interval: 30m
+  # ⚠ Artifact-root-relative (the OCI artifact root IS gitops/), so no ./gitops
+  # prefix — same as sync.yaml/infrastructure.yaml.
+  path: ./crds
+  # ⚠ prune: false — DELIBERATE, do not "fix" this to match the other tiers.
+  # Pruning a CustomResourceDefinition cascades: Kubernetes garbage-collects
+  # every custom resource of that kind. For Calico that is the entire cluster
+  # network config (Installation, IPPools, BGP config), so a transient rendering
+  # slip that drops a CRD from the build would take the dataplane with it.
+  # Removing a CRD is therefore a deliberate manual act, never a reconcile.
+  prune: false
+  # wait: true so `infrastructure`'s dependsOn actually gates on the CRDs being
+  # Established, not merely submitted. Flux health-checks CRDs on that condition.
+  wait: true
+  # 3 MB of CRDs, server-side applied; the default 5m is tight on a cold API
+  # server, and a timeout here blocks the whole infrastructure tier.
+  timeout: 10m
+  # ⚠ NO postBuild HERE, deliberately — and it is load-bearing under the
+  # StrictPostBuildSubstitutions feature gate. kustomize-controller runs variable
+  # substitution ONLY when `spec.postBuild` is set (it is guarded by a
+  # `Spec.PostBuild != nil` check), so leaving it unset is what keeps 3 MB of
+  # generated CRD text — descriptions, examples, regex patterns, anything that
+  # might contain a `${...}` — from being scanned and hard-failing the tier that
+  # everything else dependsOn. This tier has no topology in it and needs none.
+  # See ADR-0020 (docs/decisions/) for the still-open follow-on: render
+  # these CRDs at OCI build time so the 3 MB stops living in Git.
+  sourceRef:
+    kind: OCIRepository
+    name: flux-system

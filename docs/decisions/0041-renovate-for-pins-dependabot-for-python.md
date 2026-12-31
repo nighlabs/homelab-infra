@@ -1,7 +1,7 @@
 # ADR-0041: Renovate bumps the cluster, Ansible and Actions pins; Dependabot keeps Python; clusters are upgraded by promoting one artifact
 
 - **Date:** 2026-12-30
-- **Status:** Accepted — the Renovate half is live. **The promotion half is a plan, not built**: it waits for a second cluster.
+- **Status:** Accepted — the Renovate half is live. The promotion half is built (`.github/workflows/gitops-promote.yml`) but has not run yet; `nc-prod` follows `stable`.
 - **Supersedes / related:** implements the "Dependency currency — Renovate" line in [`../architecture.md`](../architecture.md), which had no record of its own. [ADR-0016](0016-calico-ansible-primes-flux-adopts.md) (why Calico has two pins), [ADR-0019](0019-k3s-1.36-calico-3.32.1-version-pair.md) (k3s and Calico minors move as a pair), [ADR-0020](0020-crd-tier-vendored-server-side-apply.md) (vendored CRDs), [ADR-0028](0028-gitops-delivery-signed-oci-syncless-fluxinstance.md) (the mutable `latest` tag). Code: `.github/renovate.json5`, `.github/workflows/vendor-autofix.yml`, `scripts/vendor.sh`.
 
 ## Context
@@ -46,7 +46,7 @@ rebuilt, so the other clusters get the exact bytes that were tested, and the
 cosign signature still verifies because it is on the digest. `stable` is fixed
 text in Git, so it avoids the self-reference ADR-0028 describes.
 
-Two limits to settle when it is built:
+Two limits:
 - **Promotion moves everything merged so far**, not one chosen upgrade.
 - **Ansible reads the working tree, not the artifact.** Bootstrapping a `stable`
   cluster from a newer `main` could prime a newer Calico than Flux then applies.
