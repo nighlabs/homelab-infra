@@ -213,6 +213,17 @@ The script refuses to start if the cluster is `HEALTH_ERR`, and prompts before
 continuing on `HEALTH_WARN`. Both are deliberate: don't stack a storage change
 on top of a cluster that's already unhappy.
 
+> ⚠ **`AUTH_INSECURE_*` warnings are expected.** The Kubernetes keys use the older
+> `aes` cipher because the node kernel can't use `aes256k` before Linux 7.0
+> (ADR-0046). **Never run Proxmox's key helper with `--restrict-ciphers`** before
+> then: it would cut Kubernetes off from its storage. To hide the warnings:
+>
+> ```sh
+> ceph health mute AUTH_INSECURE_CLIENT_KEY_TYPE
+> ceph health mute AUTH_INSECURE_KEYS_ALLOWED
+> ceph health mute AUTH_INSECURE_KEYS_CREATABLE
+> ```
+
 ### 4.5 Verify
 
 ```sh
@@ -221,7 +232,7 @@ sudo bash /tmp/ceph-k8s-<cluster>-verify.sh
 
 Read-only, prints no keys, exits non-zero on any failure. It checks the pool's
 `size`/`min_size`/application tag, that the pool is **not** a PVE storage, that
-the subvolumegroup exists, and that every cap on both users matches what
+the subvolumegroup exists, that both keys use the `aes` cipher, and that every cap on both users matches what
 `gitops/` is about to assume — including a negative check that the RBD user's
 osd cap is pool-scoped with no wildcard.
 
@@ -267,15 +278,21 @@ uv run ansible-playbook playbooks/bootstrap-cluster.yml -e cluster_filter=<clust
 
 ## 5. Rotation
 
-Rotating a cephx key is a **two-place** change, and the order matters:
+Not yet tried on this cluster. The old key stops working at once, so plan for
+storage downtime on that cluster and do these steps without a break:
 
-```sh
-# On a PVE node — mints a new key for the SAME entity, caps unchanged.
-ceph auth get-or-create-key client.k8s-<cluster>-rbd
-```
+1. On a PVE node, replace the key. The caps stay the same:
 
-That invalidates the old key immediately. Update 1Password, then re-seed and restart
-the drivers, or in-flight mounts start failing authentication.
+   ```sh
+   ceph auth rotate client.k8s-<cluster>-rbd --key_type aes >/dev/null
+   ```
+
+   `--key_type aes` is required until every node runs kernel 7.0 (ADR-0046).
+   `get-or-create-key` does not rotate; it returns the existing key.
+2. Print the new key with the keys script (§4.6) and update 1Password.
+3. Re-seed the cluster (§4.8) and restart the ceph-csi pods.
+4. Reboot the cluster's nodes one at a time. A mounted volume keeps the key it was
+   mounted with, and fails when it next has to log in to Ceph.
 
 > ⚠ **Never `ceph auth del` a user that's in use.** Every mounted volume on
 > every node authenticates as it — deleting it doesn't just stop new volumes,

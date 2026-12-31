@@ -13,6 +13,28 @@ and private-range ASNs are fine.
 
 ---
 
+## 2026-12-31 — Proxmox's Ceph keys moved to `aes256k`; the Kubernetes keys stay on `aes`
+
+**Related:** [ADR-0046](decisions/0046-k8s-cephx-keys-stay-on-aes-until-kernel-7.md)
+
+**Proxmox:** after the upgrade to Ceph 19.2.7, Proxmox's helper moved the monitor,
+daemon, bootstrap and `client.admin` keys to `aes256k`. All three hosts were
+restarted one at a time to refresh their clients, then the old admin key was
+retired. The two `client.k8s-testnode-*` keys were left alone: Flatcar's kernel
+(6.12) can't use the new cipher.
+
+| Check on testnode | Result |
+|---|---|
+| New RBD and CephFS volumes, before and after the old admin key was retired | mounted, data intact |
+| Volumes in use while the node was rebooted | remounted without help, new data intact |
+| Flux and pods after the reboot | all five tiers Ready, all pods healthy |
+| QEMU guest agent | runs without any configuration; Flatcar ships it |
+
+**Found:** the runbook's rotation command, `ceph auth get-or-create-key`, returns
+the existing key and rotates nothing. Corrected. The new steps are untested.
+
+---
+
 ## 2026-12-31 — testnode rebuilt from scratch on per-cluster Ceph names
 
 **Related:** [ADR-0044](decisions/0044-per-cluster-ceph-pool-group-and-users.md) ·

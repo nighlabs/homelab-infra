@@ -748,8 +748,8 @@ rebuildability. Evidence for every ✅ is in [`worklog.md`](worklog.md).
    `Cluster`. ✅ cert-manager — DNS-01 wildcard issued, HTTPS live on the
    Gateway with a valid LE chain, `:80` redirect-only; the
    `infrastructure-config` tier gates `apps` on certs actually working. Then
-   ✅ ceph-csi — ceph-csi-operator v1.0.4 against the existing Proxmox Ceph
-   (Squid 19.2.3): `ceph-rbd` (RWO, cluster default) and `cephfs` (RWX), both
+   ✅ ceph-csi — ceph-csi-operator v1.1.2 against the existing Proxmox Ceph
+   (Squid 19.2.7): `ceph-rbd` (RWO, cluster default) and `cephfs` (RWX), both
    provisioning, mounting and reclaiming; RBD mapped by krbd. Then
    ✅ External Secrets Operator — 1Password SDK provider over three vaults
    (ADR-0038); both stores Ready, platform Secrets kept current by `Merge`.

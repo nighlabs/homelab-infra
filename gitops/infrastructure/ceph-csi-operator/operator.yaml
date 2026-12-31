@@ -186,6 +186,77 @@ metadata:
   labels:
     app.kubernetes.io/managed-by: kustomize
     app.kubernetes.io/name: ceph-csi-operator
+  name: ceph-csi-operator-clientprofilereplication-admin-role
+rules:
+- apiGroups:
+  - csi.ceph.io
+  resources:
+  - clientprofilereplications
+  verbs:
+  - '*'
+- apiGroups:
+  - csi.ceph.io
+  resources:
+  - clientprofilereplications/status
+  verbs:
+  - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/name: ceph-csi-operator
+  name: ceph-csi-operator-clientprofilereplication-editor-role
+rules:
+- apiGroups:
+  - csi.ceph.io
+  resources:
+  - clientprofilereplications
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - csi.ceph.io
+  resources:
+  - clientprofilereplications/status
+  verbs:
+  - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/name: ceph-csi-operator
+  name: ceph-csi-operator-clientprofilereplication-viewer-role
+rules:
+- apiGroups:
+  - csi.ceph.io
+  resources:
+  - clientprofilereplications
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - csi.ceph.io
+  resources:
+  - clientprofilereplications/status
+  verbs:
+  - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: kustomize
+    app.kubernetes.io/name: ceph-csi-operator
   name: ceph-csi-operator-clientprofiles-editor-role
 rules:
 - apiGroups:
@@ -296,14 +367,6 @@ rules:
   - update
   - watch
 - apiGroups:
-  - cbt.storage.k8s.io
-  resources:
-  - snapshotmetadataservices
-  verbs:
-  - get
-  - list
-  - watch
-- apiGroups:
   - csi.ceph.io
   resources:
   - cephconnections
@@ -317,6 +380,7 @@ rules:
   - csi.ceph.io
   resources:
   - clientprofilemappings
+  - clientprofilereplications
   - clientprofiles
   - drivers
   verbs:
@@ -331,6 +395,7 @@ rules:
   - csi.ceph.io
   resources:
   - clientprofilemappings/finalizers
+  - clientprofilereplications/finalizers
   - clientprofiles/finalizers
   - drivers/finalizers
   verbs:
@@ -339,6 +404,7 @@ rules:
   - csi.ceph.io
   resources:
   - clientprofilemappings/status
+  - clientprofilereplications/status
   - clientprofiles/status
   - drivers/status
   verbs:
@@ -352,6 +418,18 @@ rules:
   verbs:
   - get
   - list
+  - watch
+- apiGroups:
+  - networking.k8s.io
+  resources:
+  - networkpolicies
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
   - watch
 - apiGroups:
   - storage.k8s.io
@@ -534,7 +612,7 @@ spec:
           value: ceph-csi-operator-
         - name: WATCH_NAMESPACE
           value: ""
-        image: quay.io/cephcsi/ceph-csi-operator:v1.0.4
+        image: quay.io/cephcsi/ceph-csi-operator:v1.1.2
         livenessProbe:
           httpGet:
             path: /healthz

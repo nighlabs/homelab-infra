@@ -103,6 +103,22 @@ check_cap "client.${CEPHFS_CLIENT}" mgr "allow rw"
 check_cap "client.${CEPHFS_CLIENT}" osd "tag cephfs data=${FS_NAME}"
 check_cap "client.${CEPHFS_CLIENT}" mds "path=${SVG_PATH}"
 
+head_ "cephx key type"
+# A key's first two bytes are its cipher: 1 = aes, 2 = aes256k. Nodes need aes
+# until they run kernel 7.0 (ADR-0046). Prints the cipher only, never the key.
+check_key_type() {
+  local entity="$1" got
+  got=$(ceph auth get-key "${entity}" 2>/dev/null \
+        | python3 -c "import sys,base64;print(int.from_bytes(base64.b64decode(sys.stdin.read())[:2],'little'))" 2>/dev/null || true)
+  case "${got}" in
+    1) ok "${entity}: aes" ;;
+    2) bad "${entity}: aes256k — nodes below kernel 7.0 cannot mount with it (ADR-0046)" ;;
+    *) bad "${entity}: could not read the key type (user missing?)" ;;
+  esac
+}
+check_key_type "client.${RBD_CLIENT}"
+check_key_type "client.${CEPHFS_CLIENT}"
+
 head_ "Negative check — the k8s users must NOT reach PVE's VM pool"
 # The whole point of a separate pool. `ceph auth caps` is declarative, so this
 # reads the cap text rather than attempting a write: an actual write test
