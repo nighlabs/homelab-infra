@@ -214,7 +214,7 @@ continuing on `HEALTH_WARN`. Both are deliberate: don't stack a storage change
 on top of a cluster that's already unhappy.
 
 > ⚠ **`AUTH_INSECURE_*` warnings are expected.** The Kubernetes keys use the older
-> `aes` cipher because the node kernel can't use `aes256k` before Linux 7.0
+> `aes` cipher because the node kernel can't use `aes256k` before Linux 6.18.66
 > (ADR-0046). **Never run Proxmox's key helper with `--restrict-ciphers`** before
 > then: it would cut Kubernetes off from its storage. To hide the warnings:
 >
@@ -287,7 +287,8 @@ storage downtime on that cluster and do these steps without a break:
    ceph auth rotate client.k8s-<cluster>-rbd --key_type aes >/dev/null
    ```
 
-   `--key_type aes` is required until every node runs kernel 7.0 (ADR-0046).
+   `--key_type aes` is required until every node runs kernel 6.18.66 or
+   newer (ADR-0046).
    `get-or-create-key` does not rotate; it returns the existing key.
 2. Print the new key with the keys script (§4.6) and update 1Password.
 3. Re-seed the cluster (§4.8) and restart the ceph-csi pods.

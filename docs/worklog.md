@@ -15,7 +15,7 @@ and private-range ASNs are fine.
 
 ## 2026-12-31 — Proxmox's Ceph keys moved to `aes256k`; the Kubernetes keys stay on `aes`
 
-**Related:** [ADR-0046](decisions/0046-k8s-cephx-keys-stay-on-aes-until-kernel-7.md)
+**Related:** [ADR-0046](decisions/0046-k8s-cephx-keys-stay-on-aes-until-kernel-support.md)
 
 **Proxmox:** after the upgrade to Ceph 19.2.7, Proxmox's helper moved the monitor,
 daemon, bootstrap and `client.admin` keys to `aes256k`. All three hosts were
