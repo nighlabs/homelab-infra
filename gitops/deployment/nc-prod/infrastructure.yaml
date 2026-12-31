@@ -13,6 +13,7 @@ metadata:
   namespace: flux-system
 spec:
   interval: 30m
+  retryInterval: 2m # after a failure; without it, retries wait a full interval
   # Gate on the CRD tier: Calico v3.32 moved its CRDs out of the tigera-operator
   # chart, so the HelmRelease below fails outright ("ensure CRDs are installed
   # first") if it reconciles before they're Established. crds.yaml sets
