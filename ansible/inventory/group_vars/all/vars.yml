@@ -605,20 +605,49 @@ cloudflare_api_token: "{{ secrets['cloudflare_api_token_' ~ cluster_name] }}"
 # vaulted value reintroduces exactly the coupling it exists to avoid.
 ceph_fs_name: "{{ secrets.ceph_fs_name }}"
 
+# --- THE per-cluster Ceph names --------------------------------------------
+# Every cluster gets its own pool, subvolumegroup and two cephx users, so one
+# cluster's RBD key cannot reach another's volumes. Derived from the cluster key:
+#
+#   ceph_names.<cluster>.rbd_pool         -> k8s-<cluster>-rbd
+#   ceph_names.<cluster>.subvolume_group  -> k8s-<cluster>
+#   ceph_names.<cluster>.rbd_client       -> k8s-<cluster>-rbd
+#   ceph_names.<cluster>.cephfs_client    -> k8s-<cluster>-cephfs
+#
+# A `ceph:` block on the cluster in inventory/nodes.yml overrides any of them.
+# ⚠ Never change a cluster's names once it holds volumes: existing PVs stay in
+# the old pool, and the new key cannot reach them.
+#
+# Computed for EVERY cluster, ignoring cluster_filter, so
+# render-ceph-setup.yml can assert that no two share a name. Lazy, like
+# `cluster_bgp`: `clusters` comes from vars_files.
+ceph_names: >-
+  {%- set out = {} -%}
+  {%- for name, c in clusters.items() -%}
+  {%- set _ = out.update({name: {
+        'rbd_pool': 'k8s-' ~ name ~ '-rbd',
+        'subvolume_group': 'k8s-' ~ name,
+        'rbd_client': 'k8s-' ~ name ~ '-rbd',
+        'cephfs_client': 'k8s-' ~ name ~ '-cephfs',
+      } | combine(c.ceph | default({}))}) -%}
+  {%- endfor -%}
+  {{ out }}
+
+# ⚠ Needs `cluster_name` in scope: the four names below are per cluster.
 ceph_csi:
   # --- Ours, cleartext: created by the runbook, generic by construction ------
   # New RBD pool for Kubernetes RWO volumes. NEVER the pool PVE stores VM disks
   # in — the setup script refuses if this name is a registered PVE storage.
-  rbd_pool: "k8s-rbd"
+  rbd_pool: "{{ ceph_names[cluster_name].rbd_pool }}"
   # Subvolumegroup inside PVE's EXISTING CephFS (the chosen layout — a second
   # filesystem would need a second active MDS, spending the standby redundancy
   # that PVE's production filesystem relies on). ceph-csi confines itself to
   # /volumes/<group>, and the cephfs client's mds cap is scoped to that path.
-  subvolume_group: "k8s"
+  subvolume_group: "{{ ceph_names[cluster_name].subvolume_group }}"
   # cephx entities, created by the runbook as `client.<name>`. Two of them, each
   # scoped to one driver: an RBD-side compromise must not carry CephFS caps.
-  rbd_client: "k8s-rbd"
-  cephfs_client: "k8s-cephfs"
+  rbd_client: "{{ ceph_names[cluster_name].rbd_client }}"
+  cephfs_client: "{{ ceph_names[cluster_name].cephfs_client }}"
   # Kubernetes namespace the operator and both drivers live in.
   namespace: "ceph-csi"
 
@@ -646,11 +675,8 @@ ceph_csi:
 # same fields with creationPolicy: Merge (ADR-0038). Seed and sync are
 # permanent partners, not a handover.
 #
-# ⚠ AT CLUSTER #2: the cephx entities (`ceph_csi.rbd_client`/`cephfs_client`)
-# are fleet-wide names today, so a second cluster on the same Ceph would hold
-# a COPY of the same key in its own vault. The per-cluster vault wants
-# per-cluster cephx users (and per-cluster caps) instead. Do this BEFORE a
-# second cluster is bootstrapped.
+# Each cluster has its own cephx users (`ceph_names` above), so these are
+# different keys in each vault, never copies of one.
 ceph_k8s_rbd_key: "{{ secrets['ceph_k8s_rbd_key_' ~ cluster_name] }}"
 ceph_k8s_cephfs_key: "{{ secrets['ceph_k8s_cephfs_key_' ~ cluster_name] }}"
 

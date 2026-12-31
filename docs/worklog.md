@@ -13,6 +13,35 @@ and private-range ASNs are fine.
 
 ---
 
+## 2026-12-30 — Ceph names split per cluster; `ceph-rbd-retain` added
+
+**Related:** [ADR-0044](decisions/0044-per-cluster-ceph-pool-group-and-users.md)
+
+Pool, subvolumegroup and cephx users now derive from the cluster key. **Nothing
+was run against Ceph**, and no objects exist under the new names yet.
+`testnode` holds no volumes (no PVs, PVCs or attachments), so it is renamed too,
+at its next from-scratch rebuild; the old Ceph objects are removed after that.
+
+**Tested** in a scratch copy, with fake secrets and a made-up second cluster:
+
+| Case | Result |
+|---|---|
+| `testnode` and a second cluster | four derived names each; all scripts pass `bash -n` |
+| `testnode` pinned to its old names by a `ceph:` override | same commands as the old render |
+| First run, no mons or fsid stored yet | renders |
+| `cluster_filter` set to one cluster | renders only that one |
+| Two clusters sharing a cephx user | refused |
+| `cluster_filter` matching nothing | refused |
+
+`ceph-rbd-retain` is the only change in the built `infrastructure-config`, and
+the live API server accepted it in a dry run. No volume has used it yet.
+
+**Found on the way:** the runbook said the CephFS user cannot read PVE's files.
+That holds through the filesystem only; its `osd` cap covers the whole
+filesystem's pools. Corrected.
+
+---
+
 ## 2026-12-30 — ESO failure tests: broken refs retry every 7 min, not 16.7; the grant assert fires
 
 **Related:** [ADR-0038](decisions/0038-three-vaults-platform-secrets-seed-and-sync.md) ·

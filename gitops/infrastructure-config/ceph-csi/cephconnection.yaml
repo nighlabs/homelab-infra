@@ -11,7 +11,7 @@ spec:
   # node ever touches (root CLAUDE.md). The cluster/replication network is
   # untagged on the same bond, so an address from there looks plausible and
   # routes nowhere from a node. render-ceph-setup.yml asserts they're on the
-  # public subnet; ceph-k8s-keys.sh prints the right ones.
+  # public subnet; the keys script prints the right ones.
   #
   # ⚠ SUBSTITUTED AS A WHOLE LIST, which is unusual here and deliberate.
   # `monitors` is a []string, and post-build substitution is string-level — the

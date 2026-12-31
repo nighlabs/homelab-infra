@@ -14,22 +14,28 @@
 #
 # Run:
 #   cd ansible && uv run ansible-playbook playbooks/render-ceph-setup.yml
+#   (one cluster only: -e cluster_filter=<cluster>)
 #
 # Outputs (git-ignored, 0700 dir / 0600 files):
-#   ansible/.ceph/ceph-k8s-setup.sh    create pool + subvolumegroup + 2 cephx users
-#   ansible/.ceph/ceph-k8s-verify.sh   read-only; confirms caps match what gitops assumes
-#   ansible/.ceph/ceph-k8s-keys.sh     prints the keys + fsid + mons for 1Password
+#   ansible/.ceph/ceph-k8s-<cluster>-setup.sh    create pool + subvolumegroup + 2 cephx users
+#   ansible/.ceph/ceph-k8s-<cluster>-verify.sh   read-only; confirms caps match what gitops assumes
+#   ansible/.ceph/ceph-k8s-<cluster>-keys.sh     prints the keys + fsid + mons for 1Password
 #
 # Full procedure and warnings: docs/proxmox-ceph-k8s-setup.md
 #
 # This play touches nothing. It reads inventory + 1Password and writes three local
-# files. It does not connect to Proxmox, to Ceph, or to any node.
+# files per cluster. It does not connect to Proxmox, to Ceph, or to any node.
 - name: Render the Proxmox-Ceph setup for ceph-csi
   hosts: localhost
   gather_facts: false
+  vars_files:
+    - ../inventory/nodes.yml
   vars:
     ceph_out_dir: "{{ playbook_dir }}/../.ceph"
   tasks:
+    - name: Check cluster_filter
+      ansible.builtin.include_tasks: tasks/assert-cluster-filter.yml
+
     # Secrets come from 1Password at run time (no vault.yml). Must precede
     # anything that touches a {{ secrets.* }} value — ceph_csi.fs_name is one.
     - name: Load secrets from the secret store
@@ -67,43 +73,49 @@
         quiet: true
 
     # --- Validate the names we are about to create ---------------------------
+    # Over ALL clusters, not just the ones being rendered: a name shared with a
+    # filtered-out cluster is exactly the mistake worth catching.
 
-    - name: Assert the object names are well formed
+    - name: Assert the object names are well formed and unique across clusters
       vars:
-        names:
-          - "{{ ceph_csi.rbd_pool }}"
-          - "{{ ceph_csi.subvolume_group }}"
-          - "{{ ceph_csi.rbd_client }}"
-          - "{{ ceph_csi.cephfs_client }}"
+        pools: "{{ ceph_names.values() | map(attribute='rbd_pool') | list }}"
+        groups_: "{{ ceph_names.values() | map(attribute='subvolume_group') | list }}"
+        clients: >-
+          {{ (ceph_names.values() | map(attribute='rbd_client') | list)
+             + (ceph_names.values() | map(attribute='cephfs_client') | list) }}
       ansible.builtin.assert:
         that:
-          - names | reject('match', '^[a-zA-Z0-9][a-zA-Z0-9._-]*$') | list | length == 0
-          - ceph_csi.rbd_client != ceph_csi.cephfs_client
+          - (pools + groups_ + clients) | reject('match', '^[a-zA-Z0-9][a-zA-Z0-9._-]*$') | list | length == 0
+          - pools | unique | length == pools | length
+          - groups_ | unique | length == groups_ | length
+          - clients | unique | length == clients | length
         fail_msg: >-
-          ceph_csi names must match ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ and the two
-          client names must differ (they are separate cephx entities — the whole
-          point of splitting them). Got {{ names }}.
+          Ceph names must match ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ and no two clusters
+          may share a pool, a subvolumegroup or a cephx user (nor may one
+          cluster's two users be the same). They derive from the cluster key,
+          unless overridden by `ceph:` in inventory/nodes.yml. Got {{ ceph_names }}.
         quiet: true
 
     # The RBD pool must not collide with the pools that back the CephFS we are
     # joining. Ceph names those `<fs>_data` / `<fs>_metadata` by convention, and
     # creating an rbd-tagged pool over a CephFS data pool is not something to
     # discover on a production cluster.
-    - name: Assert the RBD pool name does not collide with the CephFS pools
+    - name: Assert no RBD pool name collides with the CephFS pools
+      vars:
+        reserved: ["{{ ceph_fs_name ~ '_data' }}", "{{ ceph_fs_name ~ '_metadata' }}", "{{ ceph_fs_name }}", ".mgr"]
       ansible.builtin.assert:
         that:
-          - ceph_csi.rbd_pool not in [ceph_csi.fs_name ~ '_data', ceph_csi.fs_name ~ '_metadata', ceph_csi.fs_name]
-          - ceph_csi.rbd_pool != '.mgr'
+          - ceph_names.values() | map(attribute='rbd_pool') | select('in', reserved) | list | length == 0
         fail_msg: >-
-          ceph_csi.rbd_pool ({{ ceph_csi.rbd_pool }}) collides with a pool that
-          already exists for another purpose. Pick a different name.
+          An rbd_pool name collides with a pool that already exists for another
+          purpose. Pick a different name. Got {{ ceph_names }}.
         quiet: true
       # The rendered script re-checks this ON the cluster, where the real pool
-      # list is; this assert only catches the two cases we can see from here.
+      # list is; this assert only catches the cases we can see from here.
 
     # --- The cluster-side values: present yet? -------------------------------
     # Deliberately NOT asserts. On a from-scratch run these secrets CANNOT
-    # exist yet — ceph-k8s-keys.sh is what produces them. Failing here would
+    # exist yet — the keys script is what produces them. Failing here would
     # make the play impossible to run the first time, which is the only time it
     # is strictly required.
     - name: Check whether the cluster-side secrets exist yet
@@ -111,7 +123,7 @@
         # The two cephx KEYS are not checked here: they live in each cluster's
         # homelab-platform-<cluster> vault (ADR-0038), which this play does not
         # read — opting in would make the FIRST run impossible, since the items
-        # cannot exist before ceph-k8s-keys.sh has printed the keys.
+        # cannot exist before the keys script has printed the keys.
         # bootstrap-cluster.yml's loader refuses loudly if they're missing.
         expected: [ceph_mons, ceph_fsid]
         # `secret_names` is already the sorted name list (ADR-0033) — no
@@ -125,7 +137,7 @@
           — this looks like a re-render, not a first run.
           {% else %}
           NOTE: {{ missing | join(', ') }} not in the store yet. Expected on a FIRST
-          run: ceph-k8s-keys.sh is what produces them (and the two cephx keys,
+          run: the keys script is what produces them (and the two cephx keys,
           which go to homelab-platform-<cluster> instead). Run the scripts,
           store the values as it says, then bootstrap-cluster.yml can seed them.
           {% endif %}
@@ -133,6 +145,8 @@
     - name: Assert the mon addresses are on the Ceph public network
       when: "'ceph_mons' in secret_names"
       vars:
+        # `ceph_csi` needs a cluster in scope. The mons are the same for all.
+        cluster_name: "{{ target_clusters | first }}"
         mon_ips: "{{ ceph_csi.mons | map('regex_replace', ':.*$', '') | list }}"
         off_net: >-
           {{ mon_ips | reject('match', '^' ~ (ceph_public_network.subnet_base | regex_escape) ~ '\.')
@@ -151,6 +165,8 @@
 
     - name: Assert the fsid looks like a uuid
       when: "'ceph_fsid' in secret_names"
+      vars:
+        cluster_name: "{{ target_clusters | first }}"
       ansible.builtin.assert:
         that:
           # `is match`, not regex_search: the latter returns the matched STRING,
@@ -170,27 +186,34 @@
         state: directory
         mode: "0700"
 
+    # One set per cluster, with the cluster in the FILENAME: they get copied to
+    # one /tmp on a PVE node, where same-named files would overwrite each other.
+    #
     # 0600 and git-ignored. These carry no cephx key — but they do carry
-    # ceph_fs_name, which is a vaulted storage name, and ceph-k8s-keys.sh PRINTS
+    # ceph_fs_name, which is a vaulted storage name, and the keys script PRINTS
     # credentials when run. Treat the directory as credential-adjacent.
     - name: Render the Ceph-side scripts
+      vars:
+        cluster_name: "{{ item.0 }}"
       ansible.builtin.template:
-        src: "{{ item }}.j2"
-        dest: "{{ ceph_out_dir }}/{{ item }}"
+        src: "ceph-k8s-{{ item.1 }}.sh.j2"
+        dest: "{{ ceph_out_dir }}/ceph-k8s-{{ item.0 }}-{{ item.1 }}.sh"
         mode: "0600"
-      loop:
-        - ceph-k8s-setup.sh
-        - ceph-k8s-verify.sh
-        - ceph-k8s-keys.sh
+      loop: "{{ target_clusters | product(['setup', 'verify', 'keys']) | list }}"
+      loop_control:
+        label: "{{ item.0 }} {{ item.1 }}"
 
     - name: Summary
+      vars:
+        n: "{{ ceph_names[item] }}"
       ansible.builtin.debug:
         msg: >-
-          Rendered to {{ ceph_out_dir }}/ — pool {{ ceph_csi.rbd_pool }},
-          subvolumegroup {{ ceph_csi.subvolume_group }} in the existing CephFS,
-          cephx client.{{ ceph_csi.rbd_client }} + client.{{ ceph_csi.cephfs_client }}.
+          {{ item }}: rendered to {{ ceph_out_dir }}/ — pool {{ n.rbd_pool }},
+          subvolumegroup {{ n.subvolume_group }} in the existing CephFS,
+          cephx client.{{ n.rbd_client }} + client.{{ n.cephfs_client }}.
           Copy them to a Proxmox node and run as root, in order:
-          ceph-k8s-setup.sh -> ceph-k8s-verify.sh -> ceph-k8s-keys.sh.
-          ⚠ Read ceph-k8s-setup.sh first — it runs against the Ceph cluster that
+          ceph-k8s-{{ item }}-setup.sh -> -verify.sh -> -keys.sh.
+          ⚠ Read the setup script first — it runs against the Ceph cluster that
           serves live Proxmox VM storage. Procedure:
           docs/proxmox-ceph-k8s-setup.md
+      loop: "{{ target_clusters }}"

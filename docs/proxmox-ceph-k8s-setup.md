@@ -2,7 +2,8 @@
 
 Creates the Ceph-side objects Kubernetes needs — one RBD pool, one CephFS
 subvolumegroup, two restricted cephx users — on the **existing Proxmox Ceph
-cluster**. The Kubernetes side (the operator, the drivers, the StorageClasses)
+cluster**. Run it once per Kubernetes cluster: each gets its own set
+([ADR-0044](decisions/0044-per-cluster-ceph-pool-group-and-users.md)). The Kubernetes side (the operator, the drivers, the StorageClasses)
 lives in `gitops/`; this runbook is only the storage cluster.
 
 The decisions this runbook implements, with the alternatives rejected:
@@ -17,7 +18,7 @@ The decisions this runbook implements, with the alternatives rejected:
   [ADR-0034](decisions/0034-secrets-store-1password.md)
 
 **The scripts are generated** by `ansible/playbooks/render-ceph-setup.yml` from
-`inventory/group_vars/all/vars.yml` + 1Password — don't hand-write or edit them. See
+`inventory/nodes.yml`, `group_vars/all/vars.yml` and 1Password — don't hand-write or edit them. See
 §8.
 
 > **⚠ This runs as root on a live production Ceph cluster.** That cluster
@@ -36,18 +37,26 @@ ours, generic, and reveal nothing. Do not paste real values back into this file.
 
 ## 1. Values
 
-### Ours — cleartext, in `group_vars/all/vars.yml` under `ceph_csi`
+### Ours — cleartext, derived from the cluster key
 
 These name objects that **do not exist yet**. We choose them, they're generic,
-and keeping them readable is what makes this runbook followable.
+and keeping them readable is what makes this runbook followable. They come from
+`ceph_names` in `group_vars/all/vars.yml`; `<cluster>` is the key in
+`inventory/nodes.yml`.
 
 | Value | Default | What it is |
 |---|---|---|
-| `rbd_pool` | `k8s-rbd` | New RBD pool for Kubernetes RWO volumes |
-| `subvolume_group` | `k8s` | Subvolumegroup inside the **existing** CephFS → `/volumes/k8s` |
-| `rbd_client` | `k8s-rbd` | cephx entity `client.k8s-rbd` |
-| `cephfs_client` | `k8s-cephfs` | cephx entity `client.k8s-cephfs` |
-| `namespace` | `ceph-csi` | Kubernetes namespace for the operator and drivers |
+| `rbd_pool` | `k8s-<cluster>-rbd` | New RBD pool for Kubernetes RWO volumes |
+| `subvolume_group` | `k8s-<cluster>` | Subvolumegroup inside the **existing** CephFS → `/volumes/k8s-<cluster>` |
+| `rbd_client` | `k8s-<cluster>-rbd` | cephx entity `client.k8s-<cluster>-rbd` |
+| `cephfs_client` | `k8s-<cluster>-cephfs` | cephx entity `client.k8s-<cluster>-cephfs` |
+| `namespace` | `ceph-csi` | Kubernetes namespace for the operator and drivers (the same in every cluster) |
+
+A `ceph:` block on the cluster in `inventory/nodes.yml` overrides any of the
+first four. No cluster uses one today.
+
+> ⚠ **Never change a cluster's names once it holds volumes.** Existing volumes
+> stay in the old pool, where the new key cannot reach them.
 
 ### Theirs — vaulted, describes the cluster that already exists
 
@@ -56,11 +65,11 @@ and keeping them readable is what makes this runbook followable.
 | `ceph_fs_name` | PVE's existing CephFS name. **Prerequisite** — the render fails without it |
 | `ceph_mons` | Mon addresses, **one per line**, on the Ceph **public** network |
 | `ceph_fsid` | Cluster uuid from `ceph fsid`; doubles as ceph-csi's `clusterID` |
-| `ceph_k8s_rbd_key` 🔑 | cephx key for `client.k8s-rbd` |
-| `ceph_k8s_cephfs_key` 🔑 | cephx key for `client.k8s-cephfs` |
+| `ceph_k8s_rbd_key` 🔑 | cephx key for `client.k8s-<cluster>-rbd` |
+| `ceph_k8s_cephfs_key` 🔑 | cephx key for `client.k8s-<cluster>-cephfs` |
 
-**Only `ceph_fs_name` is needed up front.** The other four are *produced* by
-this runbook — `ceph-k8s-keys.sh` prints them in §5. The render checks for them
+**Only `ceph_fs_name` is needed up front.** On the first cluster the other four
+are *produced* by this runbook; on later ones only the two keys are new — `ceph-k8s-<cluster>-keys.sh` prints them in §4.6. The render checks for them
 softly and says so, rather than making a first run impossible.
 
 > ⚠ **`ceph_mons` must be public-network addresses.** The Ceph *cluster*
@@ -77,14 +86,14 @@ softly and says so, rather than making a first run impossible.
 
 | Object | Notes |
 |---|---|
-| RBD pool `k8s-rbd` | `size 3`, `min_size 2`, autoscaler on — matching the cluster's existing pools |
-| Subvolumegroup `k8s` | Inside `${ceph_fs_name}`, at `/volumes/k8s` |
-| `client.k8s-rbd` | Caps scoped to the new pool |
-| `client.k8s-cephfs` | Caps scoped to that filesystem and that path |
+| RBD pool `k8s-<cluster>-rbd` | `size 3`, `min_size 2`, autoscaler on — matching the cluster's existing pools |
+| Subvolumegroup `k8s-<cluster>` | Inside `${ceph_fs_name}`, at `/volumes/k8s-<cluster>` |
+| `client.k8s-<cluster>-rbd` | Caps scoped to the new pool |
+| `client.k8s-<cluster>-cephfs` | Caps scoped to that filesystem and that path |
 
 **Deliberately does not:**
 
-- **Register the pool as a PVE storage.** If Proxmox knew about `k8s-rbd` it
+- **Register the pool as a PVE storage.** If Proxmox knew about `k8s-<cluster>-rbd` it
   could schedule VM disks into it, and a pool the two tiers share is exactly
   what ADR-0006's "dedicated pool" is for. Both the setup and verify scripts
   treat "registered in `pvesm status`" as a **failure**, not a warning.
@@ -107,12 +116,12 @@ softly and says so, rather than making a first run impossible.
 
 ## 3. The caps, and why each one
 
-### `client.k8s-rbd`
+### `client.k8s-<cluster>-rbd`
 
 ```
 mon "profile rbd"
-osd "profile rbd pool=k8s-rbd"
-mgr "profile rbd pool=k8s-rbd"
+osd "profile rbd pool=k8s-<cluster>-rbd"
+mgr "profile rbd pool=k8s-<cluster>-rbd"
 ```
 
 `profile rbd` on **mon** carries `allow command "osd blocklist"`. That isn't
@@ -122,15 +131,15 @@ Non-Graceful Node Shutdown handling depends on. Remove it and RWO failover
 hangs instead of failing over.
 
 Both `osd` and `mgr` are pinned to our pool, so this credential cannot read or
-write PVE's VM images even if it leaks.
+write PVE's VM images, or another cluster's volumes, even if it leaks.
 
-### `client.k8s-cephfs`
+### `client.k8s-<cluster>-cephfs`
 
 ```
 mon "allow r"
 mgr "allow rw"
 osd "allow rw tag cephfs metadata=${ceph_fs_name}, allow rw tag cephfs data=${ceph_fs_name}"
-mds "allow rw path=/volumes/k8s"
+mds "allow rw path=/volumes/k8s-<cluster>"
 ```
 
 > ⚠ **`mgr "allow rw"` is broader than everything else here, and it is not an
@@ -140,11 +149,18 @@ mds "allow rw path=/volumes/k8s"
 > is meaningfully worse than an RBD-side one, so the RBD credential — the one
 > guarding Postgres, Qdrant and Redis — must not carry it.
 
-The `mds` cap is scoped to our subvolumegroup path, so this user cannot read
-PVE's snippets, ISOs or backups, which live outside `/volumes` entirely.
+The `mds` cap is scoped to our subvolumegroup path, so *through the filesystem*
+this user cannot reach PVE's snippets, ISOs or backups, or another cluster's
+subvolumes.
+
+> ⚠ **That is not a hard boundary against a stolen key.** The `osd` cap covers
+> the whole filesystem's pools, so the key can read and write the raw objects
+> behind any file in it, and `mgr "allow rw"` can delete any subvolume. Both
+> reach other clusters and PVE's own files. Keep data that needs isolation on
+> RBD, where the caps stop at the pool (ADR-0044).
 
 **If a CephFS volume operation ever fails with `EACCES`,** widening the mds cap
-from `path=/volumes/k8s` to `path=/volumes` is the first thing to try — some
+from `path=/volumes/k8s-<cluster>` to `path=/volumes` is the first thing to try — some
 subvolume operations touch the group's parent. Widen it deliberately and record
 why; don't reach for `allow *`.
 
@@ -167,25 +183,26 @@ control node's machine account reads (`ansible/SECRETS.md`).
 
 ```sh
 cd ansible
-uv run ansible-playbook playbooks/render-ceph-setup.yml
+uv run ansible-playbook playbooks/render-ceph-setup.yml -e cluster_filter=<cluster>
 ```
 
-Writes three git-ignored files to `ansible/.ceph/` (§8). The play touches
+Writes three git-ignored files per cluster to `ansible/.ceph/` (§8). Without
+`cluster_filter` it renders every cluster. The play touches
 nothing — it reads inventory and 1Password and writes three local files. It does not
 connect to Proxmox, to Ceph, or to any node.
 
 ### 4.3 Read the script
 
-Not optional. `ceph-k8s-setup.sh` is about to run as root against the storage
+Not optional. `ceph-k8s-<cluster>-setup.sh` is about to run as root against the storage
 underneath every VM in the house. It is ~150 lines, mostly guards, and you
 should be able to say what each `ceph` invocation does before running it.
 
 ### 4.4 Copy and run
 
 ```sh
-scp ansible/.ceph/ceph-k8s-*.sh <pve-node>:/tmp/
+scp ansible/.ceph/ceph-k8s-<cluster>-*.sh <pve-node>:/tmp/
 ssh <pve-node>
-sudo bash /tmp/ceph-k8s-setup.sh
+sudo bash /tmp/ceph-k8s-<cluster>-setup.sh
 ```
 
 Run it on **one** node — any mon host. Ceph state is cluster-wide; running it
@@ -199,7 +216,7 @@ on top of a cluster that's already unhappy.
 ### 4.5 Verify
 
 ```sh
-sudo bash /tmp/ceph-k8s-verify.sh
+sudo bash /tmp/ceph-k8s-<cluster>-verify.sh
 ```
 
 Read-only, prints no keys, exits non-zero on any failure. It checks the pool's
@@ -214,7 +231,7 @@ to reach for when something breaks in a year.
 ### 4.6 Collect the keys
 
 ```sh
-sudo bash /tmp/ceph-k8s-keys.sh
+sudo bash /tmp/ceph-k8s-<cluster>-keys.sh
 ```
 
 > ⚠ **This prints two cephx keys to your terminal.** That's the point — they're
@@ -223,12 +240,14 @@ sudo bash /tmp/ceph-k8s-keys.sh
 > terminal if it logs to disk.
 
 It prints four values under their exact 1Password field names: `ceph_fsid`,
-`ceph_mons`, `ceph_k8s_rbd_key`, `ceph_k8s_cephfs_key`. Store each in 1Password.
+`ceph_mons`, `ceph_k8s_rbd_key`, `ceph_k8s_cephfs_key`. Store the two
+keys in this cluster's `homelab-platform-<cluster>` vault; the other two are the
+same for every cluster (`ansible/SECRETS.md`).
 
 ### 4.7 Clean up the PVE node
 
 ```sh
-rm -f /tmp/ceph-k8s-*.sh
+rm -f /tmp/ceph-k8s-<cluster>-*.sh
 ```
 
 They carry no key, but they're generated artifacts and a PVE node is not where
@@ -241,7 +260,7 @@ Back on the control node — this is what puts the keys into Kubernetes as
 
 ```sh
 cd ansible
-uv run ansible-playbook playbooks/bootstrap-cluster.yml
+uv run ansible-playbook playbooks/bootstrap-cluster.yml -e cluster_filter=<cluster>
 ```
 
 ---
@@ -252,7 +271,7 @@ Rotating a cephx key is a **two-place** change, and the order matters:
 
 ```sh
 # On a PVE node — mints a new key for the SAME entity, caps unchanged.
-ceph auth get-or-create-key client.k8s-rbd
+ceph auth get-or-create-key client.k8s-<cluster>-rbd
 ```
 
 That invalidates the old key immediately. Update 1Password, then re-seed and restart
@@ -273,9 +292,9 @@ cheap to run. To undo, by hand, in this order:
 1. Delete the Kubernetes objects first (`ceph-csi` Kustomizations, then any PVCs
    using these StorageClasses). Deleting Ceph objects underneath live PVCs
    strands volumes rather than freeing them.
-2. `ceph auth del client.k8s-rbd` / `ceph auth del client.k8s-cephfs` — only
+2. `ceph auth del client.k8s-<cluster>-rbd` / `ceph auth del client.k8s-<cluster>-cephfs` — only
    once nothing is mounted.
-3. `ceph fs subvolumegroup rm ${ceph_fs_name} k8s` — fails while subvolumes
+3. `ceph fs subvolumegroup rm ${ceph_fs_name} k8s-<cluster>` — fails while subvolumes
    exist, which is the safety you want.
 4. The RBD pool last, and only if you're certain: pool deletion is irreversible
    and requires `mon_allow_pool_delete`, which on a PVE cluster is normally
@@ -313,13 +332,13 @@ cd ansible
 uv run ansible-playbook playbooks/render-ceph-setup.yml
 ```
 
-Writes three git-ignored files to `ansible/.ceph/`:
+Writes three git-ignored files per cluster to `ansible/.ceph/`:
 
 | File | What it does |
 |---|---|
-| `ceph-k8s-setup.sh` | §4.4 — creates the pool, subvolumegroup and two users |
-| `ceph-k8s-verify.sh` | §4.5 — read-only; confirms caps match what `gitops/` assumes |
-| `ceph-k8s-keys.sh` | §4.6 — prints the keys + fsid + mons for 1Password |
+| `ceph-k8s-<cluster>-setup.sh` | §4.4 — creates the pool, subvolumegroup and two users |
+| `ceph-k8s-<cluster>-verify.sh` | §4.5 — read-only; confirms caps match what `gitops/` assumes |
+| `ceph-k8s-<cluster>-keys.sh` | §4.6 — prints the keys + fsid + mons for 1Password |
 
 Same generate-then-deliver-by-hand pattern as
 [`pfsense-frr-bgp-setup.md`](pfsense-frr-bgp-setup.md), and for the same reason:
@@ -335,20 +354,21 @@ step that runs approximately once, is the worse trade.
 > ⚠ **Ceph is a render target, not a source of truth** — the same trap as
 > pfSense. Changing a cap with `ceph auth caps` and not updating the template
 > means the next render silently disagrees with the cluster, and
-> `ceph-k8s-verify.sh` is what catches it. Whatever you change on the cluster,
+> `ceph-k8s-<cluster>-verify.sh` is what catches it. Whatever you change on the cluster,
 > change in the template too.
 
 **Committed:** `playbooks/render-ceph-setup.yml`,
-`playbooks/templates/ceph-k8s-{setup,verify,keys}.sh.j2`, the `ceph_csi` block
-in `group_vars/all/vars.yml`.
+`playbooks/templates/ceph-k8s-{setup,verify,keys}.sh.j2`, the `ceph_names` and
+`ceph_csi` blocks in `group_vars/all/vars.yml`.
 **Never committed:** anything under `ansible/.ceph/` — git-ignored, `0600` in a
 `0700` directory.
 
 ### What the play asserts before rendering
 
 - `ceph_fs_name` is in 1Password (the one hard prerequisite)
-- object names match `^[a-zA-Z0-9][a-zA-Z0-9._-]*$`, and the two client names
-  differ — they're separate cephx entities, which is the whole point
+- object names match `^[a-zA-Z0-9][a-zA-Z0-9._-]*$`, and no two
+  clusters share a pool, a subvolumegroup or a cephx user. Checked over all
+  clusters, even with `cluster_filter`
 - the RBD pool name doesn't collide with `<fs>_data` / `<fs>_metadata` / `.mgr`
 - **if present:** every mon is on the Ceph public network, and the fsid is a
   36-character uuid
@@ -365,7 +385,7 @@ re-done **on** the cluster by the setup script, where the truth is.
 | `Error initializing cluster client: ... error calling conf_read_file` | Not root. `/etc/pve/ceph.conf` lives in pmxcfs and is root-only — this is also why the repo's `provisioner` user can't run these |
 | Render fails: `ceph_fs_name` is not in 1Password | §4.1 — the one prerequisite |
 | Render fails: mon addresses not on the Ceph public network | You read them off the cluster/replication network. Use `ceph mon dump` |
-| Setup refuses: pool is registered as a PVE storage | The name collides with a real PVE storage. Pick another `rbd_pool`; never share a pool with PVE |
+| Setup refuses: pool is registered as a PVE storage | The name collides with a real PVE storage. Pick another `rbd_pool` (`ceph:` in `inventory/nodes.yml`); never share a pool with PVE |
 | Setup refuses: pool exists but is not tagged for rbd | The name collides with something else real. Investigate before renaming |
 | CephFS volume op fails `EACCES` | Try widening the mds cap to `path=/volumes` (§3), deliberately |
 | Everything is right but volumes won't mount | Check the *path*, not the caps — §7. Jumbo MTU and the Ceph public NIC are the usual culprits |

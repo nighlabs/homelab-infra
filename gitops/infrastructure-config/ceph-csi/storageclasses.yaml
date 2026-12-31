@@ -1,6 +1,6 @@
-# The two StorageClasses ADR-0006 calls for.
+# The two StorageClasses ADR-0006 calls for, plus a Retain variant of the RBD one.
 #
-# ⚠ `clusterID` on both MUST equal the ClientProfile's NAME (clientprofile.yaml).
+# ⚠ `clusterID` on all of them MUST equal the ClientProfile's NAME (clientprofile.yaml).
 # That is ceph-csi-operator's config lookup key. A mismatch fails at PVC bind,
 # not at reconcile — the Kustomization goes Ready and PVCs sit Pending.
 #
@@ -49,6 +49,35 @@ allowVolumeExpansion: true
 # identically from every node, so there is no topology to wait for. WFFC would
 # only delay binding. (This would change if a pool were ever CRUSH-pinned to a
 # subset of hosts.)
+volumeBindingMode: Immediate
+---
+# Same as ceph-rbd, except that deleting the PVC keeps the volume. For data that
+# would hurt to lose: a PVC removed by a bad commit, `prune: true` or a deleted
+# namespace leaves a `Released` PV and its image behind.
+#
+# The cost is that nothing cleans up. A kept image has to be deleted by hand, and
+# reusing one means clearing the PV's claimRef. Not a backup.
+#
+# A separate class because reclaimPolicy is immutable on an existing one, and
+# Delete is still right for scratch volumes.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: ceph-rbd-retain
+provisioner: rbd.csi.ceph.com
+parameters:
+  clusterID: ceph
+  pool: ${ceph_rbd_pool}
+  imageFeatures: layering # krbd limit, see ceph-rbd
+  csi.storage.k8s.io/fstype: ext4
+  csi.storage.k8s.io/provisioner-secret-name: ceph-csi-rbd
+  csi.storage.k8s.io/provisioner-secret-namespace: ceph-csi
+  csi.storage.k8s.io/controller-expand-secret-name: ceph-csi-rbd
+  csi.storage.k8s.io/controller-expand-secret-namespace: ceph-csi
+  csi.storage.k8s.io/node-stage-secret-name: ceph-csi-rbd
+  csi.storage.k8s.io/node-stage-secret-namespace: ceph-csi
+reclaimPolicy: Retain
+allowVolumeExpansion: true
 volumeBindingMode: Immediate
 ---
 apiVersion: storage.k8s.io/v1
