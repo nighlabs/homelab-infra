@@ -607,7 +607,8 @@ NIC and the networkd unit (a silent fallback to 1500 defeats the point).
 — cert-manager and external-dns both speak Gateway API. One shared `Gateway`
 (namespace `nginx-gateway`, routes attach from any namespace); NGF 2.x
 provisions its data plane **per Gateway**, so that object is what creates the
-nginx Deployment + LoadBalancer Service. The Service gets its IP from Calico
+nginx Deployment + LoadBalancer Service. The data plane runs two pods on
+different nodes; single-node clusters patch that to one. The Service gets its IP from Calico
 (§4.4) and uses `externalTrafficPolicy: Cluster` — under eBPF both policies
 preserve the source IP; `Cluster` also balances across all endpoints, while
 `Local` balances per-node via ECMP `/32`s, so `Local` is only for a Service

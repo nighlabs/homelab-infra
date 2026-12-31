@@ -39,6 +39,15 @@ spec:
   # The only thing that turns that into a failure is the kustomize-controller
   # feature gate StrictPostBuildSubstitutions=true, which flux-bootstrap.yml
   # patches in AND asserts landed. Do not remove one without the other.
+  # One gateway pod: a second on this cluster's only node protects nothing.
+  patches:
+    - target:
+        kind: HelmRelease
+        name: nginx-gateway-fabric
+      patch: |
+        - op: replace
+          path: /spec/values/nginx/replicas
+          value: 1
   postBuild:
     substituteFrom:
       - kind: Secret

@@ -28,6 +28,14 @@ spec:
   # block under externalTrafficPolicy Cluster, and a /32 per Service under Local.
   # That mirrors `le 32` on the pfSense prefix list — same reasoning, other end.
   exportV4:
+    # Each node advertises only its OWN route, never the ones it learned from
+    # other nodes over the mesh. Calico peers with `add paths on`, so otherwise
+    # each of N nodes sends N copies, all with itself as next hop. pfSense's
+    # `maximum-paths 8` then fills up with duplicates of the first nodes and
+    # never uses the rest. Under externalTrafficPolicy Local it would also
+    # attract traffic to nodes with no backend. Must stay first.
+    - action: Reject
+      source: RemotePeers
     - action: Accept
       matchOperator: In
       cidr: ${lb_range}

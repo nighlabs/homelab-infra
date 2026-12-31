@@ -342,7 +342,10 @@ into the cluster.
 
 **`maximum-paths 8`** — ECMP across nodes advertising the same LB prefix. Inert
 at one node, and the sole reason raw config is required at all. See §10 for what
-it does and doesn't buy.
+it does and doesn't buy. A healthy cluster shows **one path per node** in
+`vtysh -c 'show ip route bgp'`. Several `(dup)` paths through the same node mean
+nodes are re-advertising each other's routes, which
+`gitops/infrastructure/calico-bgp/bgpfilter.yaml` exists to prevent.
 
 **No `bgp bestpath as-path multipath-relax`** — deliberately. ECMP across eBGP
 peers normally needs it, because without it the *entire* AS_PATH must match, not

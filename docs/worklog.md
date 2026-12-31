@@ -13,6 +13,28 @@ and private-range ASNs are fine.
 
 ---
 
+## 2026-12-31 — nodes advertise only their own LoadBalancer route
+
+pfSense had eight paths to `nc-prod`'s LB range: four through the control plane,
+four through `w1`, none through `w2` or `w3`. Calico's BIRD peers with `add paths on`,
+so each node also re-advertised the routes it learned from the other three over the
+mesh, with itself as next hop. That made 16 paths, and `maximum-paths 8` kept the
+first eight. Traffic still arrived, but only through two nodes.
+
+The BGP filter now rejects routes learned from other nodes. A single-node cluster has
+no mesh, so testnode could not have shown this.
+
+---
+
+## 2026-12-31 — two gateway pods on different workers
+
+`nc-prod` had one nginx data-plane pod, so losing its worker would have stopped all
+ingress until Kubernetes rescheduled it. The chart now runs two with a hard spread
+across usable nodes. testnode patches the count back to one, since a second pod on
+its only node protects nothing.
+
+---
+
 ## 2026-12-31 — Flux retries a failed tier after 2 minutes
 
 Every Flux Kustomization on both clusters now sets `retryInterval: 2m`. Without it a
