@@ -48,9 +48,9 @@ Start at [`docs/README.md`](docs/README.md) — it maps the set. The short versi
 | `ansible/` | Owns **all** provisioning: Proxmox VM lifecycle, Flatcar Ignition generation (Butane + Jinja2), k3s install, Calico priming, and bootstrapping Flux as the last step. |
 | `gitops/` | Flux-managed cluster contents — `deployment/` entrypoints, `crds/`, `infrastructure/` controllers, `apps/` workloads. Built into a signed OCI artifact by `.github/workflows/gitops-artifact.yml`. |
 
-## Current status (2026-08-30)
+## Current status (2026-12-31)
 
-The cluster tier's foundation is **live on one node** (`snoop-a2o`, an
+The cluster tier's foundation is **live on one node** (`k8s-testnode`, an
 all-in-one k3s server), all of it from a single from-scratch
 `ansible-playbook site.yml`:
 

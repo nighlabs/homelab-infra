@@ -1,10 +1,10 @@
 ---
 # Provision every Flatcar VM shell in inventory/nodes.yml (currently just
-# snoop-a2o). Clones the template, pins MACs, renders + delivers Ignition,
+# k8s-testnode). Clones the template, pins MACs, renders + delivers Ignition,
 # attaches the data disk, boots. No k3s — that's the next task.
 #
 # Run:  ansible-playbook playbooks/provision-nodes.yml
-# One:  ansible-playbook playbooks/provision-nodes.yml -e node_filter=snoop-a2o
+# One:  ansible-playbook playbooks/provision-nodes.yml -e node_filter=k8s-testnode
 # Or:   ansible-playbook playbooks/provision-nodes.yml -e cluster_filter=testnode
 - name: Provision Flatcar VM shells
   hosts: localhost

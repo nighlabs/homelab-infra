@@ -21,7 +21,7 @@ clients / agents
       │
       ▼
 ┌─ Kubernetes tier — Flatcar + k3s, VMs on Proxmox HA (no GPU) ──────────────
-│  today: 1 all-in-one node (snoop-a2o)   target: 1 tainted CP + 3 workers
+│  today: 1 all-in-one node (k8s-testnode)  target: 1 tainted CP + 3 workers
 │  datastore: SQLite via kine (no etcd)   HA: Proxmox restarts the VM
 │  CNI: Calico, eBPF dataplane, BGP-routed pods (no encap), no kube-proxy
 │  LB IPs: Calico LoadBalancer IPAM, advertised over BGP to pfSense (FRR)
@@ -210,7 +210,7 @@ RAM suggests — disk fills faster than memory here.
 - **Node layout — target:** 1 dedicated control-plane node (small, 2 vCPU /
   4 GB, **tainted** so no workloads land on it) + 3 workers sized for the
   workload set (RAM-heavy for Qdrant/Postgres). **Today:** a single
-  `all-in-one` node, `snoop-a2o`, untainted. Node roles, sizes and identity come
+  `all-in-one` node, `k8s-testnode`, untainted. Node roles, sizes and identity come
   from `ansible/inventory/nodes.yml`.
 - **Distribution:** **k3s** `v1.36.x` (single binary, SQLite datastore).
 - **Datastore:** embedded **SQLite via kine** — no etcd. A single control-plane

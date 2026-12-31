@@ -23,6 +23,9 @@
         url: "{{ flatcar_image_url }}"
         dest: "{{ flatcar_image_tmp }}"
         mode: "0644"
+        # The URL is a moving "current" release. Without this, get_url keeps any
+        # file left by an earlier build and the template comes out months old.
+        force: true
 
     - name: "template — create the template VM shell (serial console; cloud-init drive)"
       ansible.builtin.command:

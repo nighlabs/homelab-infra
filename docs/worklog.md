@@ -13,6 +13,45 @@ and private-range ASNs are fine.
 
 ---
 
+## 2026-12-31 — testnode rebuilt from scratch on per-cluster Ceph names
+
+**Related:** [ADR-0044](decisions/0044-per-cluster-ceph-pool-group-and-users.md) ·
+[ADR-0038](decisions/0038-three-vaults-platform-secrets-seed-and-sync.md) ·
+closes the from-scratch `site.yml` run owed since 2026-10-05
+
+**Ceph:** the original pool, subvolumegroup and two cephx users were checked
+empty, then deleted by hand. The rendered setup script created the
+`k8s-testnode` set, and verify passed 17/17. The stored keys were matched to
+Ceph's by comparing SHA-256 fingerprints, so neither was displayed again.
+
+**Rebuild:** the old VM and Flatcar template were deleted first. The node was
+renamed `snoop-a2o` → `k8s-testnode`; `node_number` stayed 50, so its addresses,
+MACs and vmid did not change. One `site.yml -e cluster_filter=testnode` run took
+about 11 minutes with no failures.
+
+| Check | Result |
+|---|---|
+| Node | Ready; Flatcar 4757.2.6, k3s v1.36.8 |
+| Flux | all five tiers Ready |
+| ESO 3.0.0, first from-scratch build | both stores Ready, all three platform Secrets synced |
+| Wildcard certificate | issued about 80 s after it was requested |
+| HTTPS through the Gateway | valid chain; 404, as no app is installed |
+| `ceph-rbd`, `ceph-rbd-retain`, `cephfs` | 20 MB written, then read back intact by a second pod |
+| Test namespace deleted | the two Delete volumes went; the Retain volume stayed, `Released` |
+
+**Expected noise on a first build:** each platform ExternalSecret fails a few
+times with `ClusterSecretStore … is not ready`, then syncs within seconds. ESO's
+webhook also waits about 90 s for its own certificate.
+
+**Found on the way:**
+- **The template play reused a stale image.** `get_url` kept a download from
+  2026-08-30 in the Proxmox host's `/tmp`, so a "new" template would have been
+  four months old. Now `force: true`.
+- An error message in the Ceph setup script had unescaped backticks, so bash
+  would have run `ceph:` as a command. Fixed.
+
+---
+
 ## 2026-12-30 — Ceph names split per cluster; `ceph-rbd-retain` added
 
 **Related:** [ADR-0044](decisions/0044-per-cluster-ceph-pool-group-and-users.md)
