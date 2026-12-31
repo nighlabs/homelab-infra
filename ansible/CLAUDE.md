@@ -47,11 +47,11 @@ scripts a human runs once — `../docs/proxmox-ceph-k8s-setup.md`. ⚠ Do **not*
 CRDs" into it — `bootstrap-cluster.yml` primes from the vendored file, so that's
 its own step (ADR-0020).
 
-After that, here: building `nc-prod` (1 tainted control plane + 3 workers; in the
-inventory, not built) and the Mac role. Its first worker's join is a **dataplane
-event** (ADR-0024, ADR-0018), not a capacity add. Workers get
-`k3s-agent-config.yaml.j2` and `k3s-agent.service`; tested against a fake Proxmox
-only.
+After that, here: the Mac role. Adding a worker is a **dataplane event**
+(ADR-0024, ADR-0018), not only a capacity add. Workers get
+`k3s-agent-config.yaml.j2` and `k3s-agent.service`. ⚠ A new node also needs
+adding to two pfSense aliases, or its certificates stay pending
+(`../docs/pfsense-frr-bgp-setup.md` §6).
 
 ## What the plays do
 

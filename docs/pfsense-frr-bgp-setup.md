@@ -482,6 +482,40 @@ other segments needs its own pass rules. Learning a route and being permitted to
 use it are different things — a working BGP session plus a missing firewall rule
 looks exactly like a broken BGP session from a client.
 
+### Let the nodes reach public DNS directly
+
+cert-manager checks its DNS-01 record on `1.1.1.1` and `8.8.8.8` before asking
+Let's Encrypt to validate it (`gitops/infrastructure/cert-manager/helmrelease.yaml`).
+If pfSense redirects port 53 to an internal resolver, that check never passes and
+the certificate stays pending.
+
+**Firewall > NAT > Port Forward**, one rule **above** every DNS redirect on the
+DMZ interface:
+
+| Field | Value |
+|---|---|
+| **No RDR (NOT)** | ticked |
+| **Interface / Protocol** | DMZ, TCP/UDP |
+| **Source** | `AllowedSelectExternalDns`: the k3s node addresses, same members as `bgp-nodes.txt` |
+| **Destination** | `SelectExternalDns`: includes `1.1.1.1` and `8.8.8.8`. **Not** inverted |
+| **Destination port** | 53 |
+
+⚠ **A new node goes in both aliases**, this one and the BGP one above.
+
+⚠ **An inverted redirect is not an exemption.** "Redirect these nodes unless the
+destination is `SelectExternalDns`" only skips *that* rule; the next, broader
+redirect still catches the traffic. Only a No RDR rule stops the evaluation.
+
+**Verify from a node** by asking the resolver to identify itself. A plain lookup
+can't tell, because the redirect answers as the destination. Flatcar has no `dig`:
+
+```sh
+(printf '\x00\x23\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x06whoami\x0acloudflare\x00\x00\x10\x00\x03'; sleep 1) \
+  | curl -s -m 4 telnet://1.1.1.1:53 | od -An -c     # an IP address in the reply = the real Cloudflare
+```
+
+No reply, or a reply with no address in it, means the query was redirected.
+
 ### ✅ Put the whole LB supernet in the "internal networks" alias
 
 **Decided 2026-08-16.** Add the **`/16` supernet** (not the per-cluster `/24`) to
