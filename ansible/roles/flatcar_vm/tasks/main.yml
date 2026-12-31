@@ -185,9 +185,13 @@
   delegate_to: "{{ proxmox_ssh_host }}"
 
 # --- 3. Clone the template + shape the VM ----------------------------------
+# `node` is the TEMPLATE's host, `target` is where the clone goes. A cross-host
+# clone needs the template's disks on shared storage, which they are (Ceph).
+# Does nothing if the vmid already exists, on any host.
 - name: "{{ hostname }} — clone Flatcar template -> VM {{ vmid }}"
   community.proxmox.proxmox_kvm:
     node: "{{ proxmox_node }}"
+    target: "{{ vm_create_host }}"
     clone: "{{ flatcar_template_name }}"   # source template (by name)
     name: "{{ hostname }}"
     newid: "{{ vmid }}"
@@ -196,9 +200,30 @@
     timeout: 300
   register: clone_result
 
+# ⚠ The module's `node` is not looked up for `update:`; a wrong one fails with
+# "config does not exist". So ask PVE rather than trusting the inventory: HA may
+# have moved the VM (ADR-0045).
+- name: "{{ hostname }} — find which Proxmox host the VM is on"
+  community.proxmox.proxmox_vm_info:
+    type: qemu
+    vmid: "{{ vmid | int }}"
+  register: vm_location
+
+- name: "{{ hostname }} — record where the VM is"
+  ansible.builtin.set_fact:
+    vm_host: "{{ (vm_location.proxmox_vms | first).node }}"
+
+- name: "{{ hostname }} — note a VM that is not where the inventory puts it"
+  ansible.builtin.debug:
+    msg: >-
+      VM {{ vmid }} is on '{{ vm_host }}', not its home '{{ vm_create_host }}'.
+      Normal during host maintenance or after a failover. With `ha: true`,
+      Proxmox moves it home itself; without, move it by hand.
+  when: vm_host != vm_create_host
+
 - name: "{{ hostname }} — configure CPU/RAM (NICs set separately via qm, see below)"
   community.proxmox.proxmox_kvm:
-    node: "{{ proxmox_node }}"
+    node: "{{ vm_host }}"
     vmid: "{{ vmid }}"
     update: true
     cores: "{{ node.cores | default(4) }}"
@@ -255,7 +280,7 @@
 # to a delegated `{{ proxmox_qm }} set {{ vmid }} --cicustom ...` over SSH.
 - name: "{{ hostname }} — attach Ignition via cicustom (proxmox_kvm/API)"
   community.proxmox.proxmox_kvm:
-    node: "{{ proxmox_node }}"
+    node: "{{ vm_host }}"
     vmid: "{{ vmid }}"
     update: true
     cicustom: "user={{ proxmox_snippet_storage }}:snippets/{{ hostname }}.ign"
@@ -263,7 +288,7 @@
 # --- 4. Boot -----------------------------------------------------------------
 - name: "{{ hostname }} — ensure VM is running"
   community.proxmox.proxmox_kvm:
-    node: "{{ proxmox_node }}"
+    node: "{{ vm_host }}"
     vmid: "{{ vmid }}"
     state: started
 

@@ -55,8 +55,9 @@ volumeBindingMode: Immediate
 # would hurt to lose: a PVC removed by a bad commit, `prune: true` or a deleted
 # namespace leaves a `Released` PV and its image behind.
 #
-# The cost is that nothing cleans up. A kept image has to be deleted by hand, and
-# reusing one means clearing the PV's claimRef. Not a backup.
+# The cost is that nothing cleans up. To remove one, set the PV's
+# persistentVolumeReclaimPolicy to Delete, which removes the image too. To reuse
+# one, clear the PV's claimRef. Not a backup.
 #
 # A separate class because reclaimPolicy is immutable on an existing one, and
 # Delete is still right for scratch volumes.

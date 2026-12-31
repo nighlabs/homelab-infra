@@ -45,8 +45,9 @@ commit or a Flux prune takes its data with it.
   Data that needs isolation goes on RBD.
 - **CephFS could be tightened later** with namespace-isolated subvolumes and an
   `osd` cap scoped to match. Not evaluated; it would not fix the `mgr` cap.
-- **Retained volumes are never cleaned up.** Images have to be deleted by hand.
-  Retain is not a backup.
+- **Retained volumes are never cleaned up by themselves.** To remove one, set the
+  `Released` PV's `persistentVolumeReclaimPolicy` to `Delete`; ceph-csi then
+  deletes the image too. Retain is not a backup.
 - **A cluster's names are fixed once it holds volumes.**
 - **Renaming a running cluster means a rebuild.** A StorageClass's pool is
   immutable, so live classes cannot follow a rename.

@@ -49,12 +49,60 @@
     eth0_mac: "{{ mac_oui }}:00:{{ '%02X' | format(node.node_number | int) }}:00"
     eth1_mac: "{{ mac_oui }}:00:{{ '%02X' | format(node.node_number | int) }}:01"
     eth0_gateway: "{{ dmz_network.gateway }}"
+    # The VM's home: where a new one is created, and where HA prefers to keep
+    # it. Not necessarily where an existing one is right now.
+    vm_create_host: "{{ node.pve_host | default(proxmox_node) }}"
     # k3s facts. k3s_enabled gates the whole k3s block in butane.yaml.j2.
     k3s_enabled: "{{ node.role is defined and node.role in ['all-in-one', 'server', 'control-plane', 'agent', 'worker'] }}"
     k3s_role: "{{ 'agent' if (node.role | default('')) in ['agent', 'worker'] else 'server' }}"
     # Taint control-plane-only nodes; an all-in-one stays schedulable (the CP
     # taint is added when dedicated workers arrive — docs/architecture.md §7).
     k3s_taint: "{{ (node.role | default('')) in ['server', 'control-plane'] }}"
+
+# Checked before anything is created or uploaded: PVE would only reject a bad
+# host name at the clone, after the Ignition (with the join token) is on storage.
+- name: "{{ hostname }} — read the Proxmox host list"
+  # Not `proxmox_node_info`: it queries every host in turn, so one host being
+  # down would block all provisioning.
+  ansible.builtin.uri:
+    url: "https://{{ proxmox_api_host }}:8006/api2/json/nodes"
+    headers:
+      Authorization: "PVEAPIToken={{ proxmox_api_user }}!{{ proxmox_api_token_id }}={{ proxmox_api_token_secret }}"
+    validate_certs: "{{ proxmox_validate_certs }}"
+  register: pve_hosts
+  delegate_to: localhost
+  no_log: true
+
+- name: "{{ hostname }} — assert its Proxmox host exists and is online"
+  vars:
+    online: "{{ pve_hosts.json.data | selectattr('status', 'equalto', 'online') | map(attribute='node') | list }}"
+  ansible.builtin.assert:
+    that:
+      - vm_create_host in online
+    fail_msg: >-
+      node '{{ hostname }}' is placed on Proxmox host '{{ vm_create_host }}',
+      which is not an online member of the cluster. Online: {{ online | join(', ') }}.
+      Set `pve_host:` in inventory/nodes.yml (default: the `proxmox_node` secret).
+    quiet: true
+
+# Also before the upload. A vmid held by another VM would otherwise be
+# reconfigured as if it were this node.
+- name: "{{ hostname }} — check whether vmid {{ vmid }} is already in use"
+  community.proxmox.proxmox_vm_info:
+    vmid: "{{ vmid | int }}"
+  register: vmid_holder
+
+- name: "{{ hostname }} — assert that vmid is free or already this node"
+  vars:
+    holders: "{{ vmid_holder.proxmox_vms | map(attribute='name') | list }}"
+  ansible.builtin.assert:
+    that:
+      - holders | difference([hostname]) | length == 0
+    fail_msg: >-
+      vmid {{ vmid }} belongs to {{ holders | join(', ') }}, not '{{ hostname }}'.
+      Refusing to reconfigure it. Check `node_number` in inventory/nodes.yml, or
+      delete the old VM first if you renamed the node.
+    quiet: true
 
 # k3s identity is CLUSTER-scoped, not fleet-wide: both the join token and the
 # extra TLS SANs are looked up by node.cluster (annotated onto every node by

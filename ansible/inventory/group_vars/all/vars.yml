@@ -93,7 +93,10 @@ proxmox_api_token_secret: "{{ secrets.proxmox_api_token_secret }}"
 # (The template-build role is unaffected — it uses `qm` over SSH, not the API.)
 proxmox_validate_certs: false
 
-# Proxmox cluster node NAME (as PVE knows it) to create the VM on — vaulted.
+# Proxmox host NAME (as PVE knows it) that holds the Flatcar template, and the
+# default host for a VM without a `pve_host:` in inventory/nodes.yml — vaulted.
+# ⚠ Only for creating things. To act on an EXISTING VM, look up where it is:
+# `ha: true` VMs move between hosts (ADR-0045).
 proxmox_node: "{{ secrets.proxmox_node }}"
 # Inventory host alias we SSH into for snippet upload + `qm` fallbacks. This is
 # a generic, non-revealing alias defined in inventory/hosts.yml (the real
