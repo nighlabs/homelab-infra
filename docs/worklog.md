@@ -13,6 +13,14 @@ and private-range ASNs are fine.
 
 ---
 
+## 2026-12-31 — Flux retries a failed tier after 2 minutes
+
+Every Flux Kustomization on both clusters now sets `retryInterval: 2m`. Without it a
+failed tier waits its full `interval` (30 minutes) before trying again, which is why
+`nc-prod` stayed failed after its certificate was issued (entry below).
+
+---
+
 ## 2026-12-31 — `nc-prod` built: the first multi-node cluster
 
 **Related:** [ADR-0041](decisions/0041-renovate-for-pins-dependabot-for-python.md) ·

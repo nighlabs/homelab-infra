@@ -13,6 +13,7 @@ metadata:
   namespace: flux-system
 spec:
   interval: 30m
+  retryInterval: 2m # after a failure; without it, retries wait a full interval
   # infrastructure has wait: true, so this gates on every HelmRelease there
   # being Ready — CRDs Established, webhooks serving.
   dependsOn:

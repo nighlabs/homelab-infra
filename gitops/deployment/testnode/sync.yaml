@@ -19,6 +19,7 @@ metadata:
   namespace: flux-system
 spec:
   interval: 10m
+  retryInterval: 2m # after a failure; without it, retries wait a full interval
   # ⚠ Artifact-root-relative, NOT repo-root-relative. The OCI artifact's root IS
   # gitops/, so the `./gitops` prefix that the GitRepository source required is
   # GONE — here and in crds/infrastructure/apps.yaml. Miss this and the symptom

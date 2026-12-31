@@ -13,6 +13,7 @@ metadata:
   namespace: flux-system
 spec:
   interval: 30m
+  retryInterval: 2m # after a failure; without it, retries wait a full interval
   # ⚠ Artifact-root-relative (the OCI artifact root IS gitops/), so no ./gitops
   # prefix — same as sync.yaml/infrastructure.yaml.
   path: ./crds

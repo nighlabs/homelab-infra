@@ -10,6 +10,7 @@ metadata:
   namespace: flux-system
 spec:
   interval: 30m
+  retryInterval: 2m # after a failure; without it, retries wait a full interval
   # Artifact-root-relative — no ./gitops prefix (see sync.yaml).
   path: ./apps/testnode
   prune: true
