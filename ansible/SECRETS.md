@@ -447,8 +447,8 @@ the note below the table).
 |---|---|---|---|
 | `cert-manager` | `base_domain` | text | the cluster's apex zone, bare: `example.net`, no wildcard, no trailing dot. Reaches gitops/ as `${base_domain}` via `cluster-topology`, not via ESO |
 | `cert-manager` | **`cloudflare_api_token`** 🔑 | concealed | Cloudflare API token with **Zone > DNS > Edit** *and* **Zone > Zone > Read** (cert-manager looks the zone id up by name), zone resources scoped to that one zone. ⚠ An **account-owned** token works but returns `Invalid API Token` from `/user/tokens/verify`; verify with `GET /zones` instead |
-| `ceph-csi` | **`ceph_k8s_rbd_key`** 🔑 | concealed | cephx key for `client.k8s-rbd` (`ceph auth get-key`) |
-| `ceph-csi` | **`ceph_k8s_cephfs_key`** 🔑 | concealed | cephx key for `client.k8s-cephfs` |
+| `ceph-csi` | **`ceph_k8s_rbd_key`** 🔑 | concealed | cephx key for this cluster's RBD user, `client.k8s-<cluster>-rbd`. Printed by the keys script |
+| `ceph-csi` | **`ceph_k8s_cephfs_key`** 🔑 | concealed | cephx key for this cluster's CephFS user, `client.k8s-<cluster>-cephfs` |
 
 ⚠ **A value lives in the vault that matches its SCOPE, whatever delivers it
 to the cluster** (ADR-0038). That is why `base_domain` is here although ESO
@@ -464,7 +464,7 @@ never reads it (it reaches the cluster through `cluster-topology`):
   per-cluster vault would hold one copy per cluster. `render-ceph-setup.yml`
   also needs `ceph_fs_name` on a first run, before any platform item exists.
   The cephx *keys* are here because they belong to the cephx users, which
-  should become per-cluster.
+  are per-cluster (ADR-0044).
 
 **No sections here** is a precaution, not a requirement. 1Password's reference
 syntax makes the section optional when a label is unique in its item, but
@@ -478,9 +478,8 @@ the field here, then force a sync (`gitops/CLAUDE.md`, "ESO + 1Password").
 There is no need to re-run Ansible, though doing so is harmless because both
 read the same field.
 
-⚠ **Before a second cluster:** the cephx users are fleet-wide names today. A
-second cluster on the same Ceph should get its own cephx users rather than a
-copy of these keys (ADR-0038).
+⚠ **Never copy these keys between clusters.** Each cluster has its own cephx
+users (ADR-0044); create them with `docs/proxmox-ceph-k8s-setup.md`.
 
 ---
 
@@ -508,7 +507,7 @@ a fair question — but it loses on three counts:
 - **Consistency:** four values share the one-per-line convention
   (`dns_servers`, `ssh_authorized_keys`, `k3s_tls_sans_*`, `ceph_mons`).
   Converting one splits the convention; converting all four is churn.
-- **The runbook pastes into it.** `ceph-k8s-keys.sh` prints `ceph_mons` as a
+- **The runbook pastes into it.** `ceph-k8s-<cluster>-keys.sh` prints `ceph_mons` as a
   one-per-line block for direct paste (`docs/proxmox-ceph-k8s-setup.md` §4.6).
   Numbered fields would mean splitting that output by hand — the transcription
   the rendered script exists to eliminate.

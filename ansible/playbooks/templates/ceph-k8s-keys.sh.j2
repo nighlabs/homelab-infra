@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
+# CLUSTER: {{ cluster_name }}
 # GENERATED — DO NOT EDIT. Template: playbooks/templates/ceph-k8s-keys.sh.j2
 # Rendered by ansible/playbooks/render-ceph-setup.yml.
 #
@@ -12,7 +13,7 @@
 #
 # Afterwards: clear your scrollback, and close the terminal if it logs to disk.
 #
-# Run on a Proxmox node:  bash ceph-k8s-keys.sh
+# Run on a Proxmox node:  bash ceph-k8s-{{ cluster_name }}-keys.sh
 # =============================================================================
 set -Eeuo pipefail
 
@@ -50,15 +51,15 @@ cat <<'EOF'
 
     ceph_fsid, ceph_mons     -> `control-node` item, `homelab-infra` vault
                                 (Storage section)
-    the two keys (concealed) -> `ceph-csi` item, in EACH cluster's
-                                `homelab-platform-<cluster>` vault — read by
+    the two keys (concealed) -> `ceph-csi` item, in THIS cluster's
+                                `homelab-platform-{{ cluster_name }}` vault — read by
                                 Ansible to seed them AND by that cluster's ESO
                                 to keep them current (ADR-0038)
 
   Then, on the control node:
 
       cd ansible
-      uv run ansible-playbook playbooks/bootstrap-cluster.yml
+      uv run ansible-playbook playbooks/bootstrap-cluster.yml -e cluster_filter={{ cluster_name }}
 
   which seeds them into the cluster. Nothing here is ever committed.
 

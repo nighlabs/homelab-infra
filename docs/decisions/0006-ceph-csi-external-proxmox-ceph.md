@@ -2,7 +2,7 @@
 
 - **Date:** 2026-07 (initial design)
 - **Status:** Accepted, verified — deployed 2026-09-07 (`worklog.md`). Both StorageClasses provision, mount and reclaim; the image-features risk below is closed (krbd mapped `layering`). Deployment method: [ADR-0031](0031-ceph-csi-operator-vendored-manifests-not-helm.md)
-- **Supersedes / related:** [ADR-0004](0004-cluster-shape-kine-single-cp-proxmox-ha.md) (datastore durability rides on this); [ADR-0017](0017-static-addressing-no-dhcp.md) (the second NIC on the Ceph public VLAN); `../architecture.md` §3.5; root `CLAUDE.md` network topology
+- **Supersedes / related:** extended by [ADR-0044](0044-per-cluster-ceph-pool-group-and-users.md) (one pool, group and user pair per cluster; a Retain class); [ADR-0004](0004-cluster-shape-kine-single-cp-proxmox-ha.md) (datastore durability rides on this); [ADR-0017](0017-static-addressing-no-dhcp.md) (the second NIC on the Ceph public VLAN); `../architecture.md` §3.5; root `CLAUDE.md` network topology
 
 ## Context
 

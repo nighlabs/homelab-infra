@@ -68,6 +68,9 @@ clusters:
     # reads these — k3s reaches a node through Ignition only — so per-cluster
     # k3s versions cost nothing on the Flux side. That is NOT true of Calico;
     # see group_vars/all/vars.yml under `calico_version`.
+    #
+    # Ceph object names derive from the cluster key (`ceph_names` in
+    # group_vars/all/vars.yml). An optional `ceph:` block here overrides them.
     nodes:
       snoop-a2o:                 # "all to one" — single all-in-one node
         node_number: 50          # final octet -> DMZ + Ceph-public IPs (bases vaulted)

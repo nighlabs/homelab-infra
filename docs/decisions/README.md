@@ -73,6 +73,7 @@ Rules:
 | [0041](0041-renovate-for-pins-dependabot-for-python.md) | 2026-12-30 | Renovate bumps cluster, Ansible and Actions pins; Dependabot keeps Python; more clusters are upgraded by promoting one artifact | Accepted — Renovate live; promotion not yet implemented |
 | [0042](0042-cloudflare-by-default-no-split-dns.md) | 2026-12-30 | Every client reaches apps through Cloudflare; no split DNS; direct access only by named exception | Accepted — not yet implemented; VPN for admin access **Open**; partially supersedes 0013 |
 | [0043](0043-k8up-to-append-only-restic-server-on-the-nas.md) | 2026-12-30 | App data is backed up by K8up to an append-only restic server on the NAS | **Proposed** — accept after restore tests; would partially supersede 0015 |
+| [0044](0044-per-cluster-ceph-pool-group-and-users.md) | 2026-12-30 | Each cluster gets its own Ceph pool, subvolumegroup and cephx users; a `Retain` RBD class | Accepted — not yet created on Ceph; `testnode` moves at its next rebuild; extends 0006 |
 
 ### Open questions without a record yet
 

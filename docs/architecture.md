@@ -326,24 +326,27 @@ in dependency order:
 
 ### 3.5 Persistent storage — ceph-csi against the existing Proxmox Ceph
 
-[ADR-0006](decisions/0006-ceph-csi-external-proxmox-ceph.md) · [ADR-0031](decisions/0031-ceph-csi-operator-vendored-manifests-not-helm.md) · Ceph-side runbook: [`proxmox-ceph-k8s-setup.md`](proxmox-ceph-k8s-setup.md).
+[ADR-0006](decisions/0006-ceph-csi-external-proxmox-ceph.md) · [ADR-0031](decisions/0031-ceph-csi-operator-vendored-manifests-not-helm.md) · [ADR-0044](decisions/0044-per-cluster-ceph-pool-group-and-users.md) · Ceph-side runbook: [`proxmox-ceph-k8s-setup.md`](proxmox-ceph-k8s-setup.md).
 
 - Reuse the **Proxmox Ceph** cluster; never a second Ceph inside k8s. That
   cluster serves live production VM storage today — any change to it (mons,
   networks, pools) affects existing workloads.
-- Deploy via the **ceph-csi-operator** pointed at the external cluster. Two
-  StorageClasses: **`ceph-rbd`** (RWO block) for Postgres/Qdrant/Redis;
+- Deploy via the **ceph-csi-operator** pointed at the external cluster. Three
+  StorageClasses: **`ceph-rbd`** (RWO block, the default); **`ceph-rbd-retain`**,
+  the same but the volume outlives its PVC, for data that would hurt to lose;
   **`cephfs`** (RWX) for shared file access.
 - RBD volumes aren't node-bound: a dead worker → the pod reschedules and the
   volume re-attaches on a healthy node. Enable Non-Graceful Node Shutdown (the
   `out-of-service` taint) so RBD detaches from a hard-failed node.
-- **On the Ceph side:** a dedicated RBD pool (`k8s-rbd`) that PVE does not
-  know about, so Proxmox can never place VM disks in it; RWX joins PVE's
-  **existing** CephFS under its own subvolumegroup (`/volumes/k8s`) rather than
+- **On the Ceph side, per cluster:** a dedicated RBD pool (`k8s-<cluster>-rbd`)
+  that PVE does not know about, so Proxmox can never place VM disks in it; RWX joins PVE's
+  **existing** CephFS under its own subvolumegroup (`/volumes/k8s-<cluster>`) rather than
   adding a second filesystem, which would need a second *active* MDS. Two
-  cephx users, one per driver: `client.k8s-cephfs` needs `mgr "allow rw"`
+  cephx users, one per driver: `client.k8s-<cluster>-cephfs` needs `mgr "allow rw"`
   (subvolume ops go through the mgr `volumes` module) and splitting keeps that
-  off the RBD credential. Created once, by hand, from a rendered script —
+  off the RBD credential. RBD keys
+  cannot reach another cluster's volumes; CephFS keys are separated by path
+  only (ADR-0044). Created once per cluster, by hand, from a rendered script —
   [`proxmox-ceph-k8s-setup.md`](proxmox-ceph-k8s-setup.md).
 - **`imageFeatures: layering` only.** krbd supports neither `object-map`,
   `fast-diff` nor `deep-flatten`; an image created with them fails at *attach*
@@ -756,7 +759,7 @@ rebuildability. Evidence for every ✅ is in [`worklog.md`](worklog.md).
 9. ⬜ **Add the CP taint and provision workers** (1 CP + 3 workers). Node 2's
    join is a **dataplane event** — the first moment the BGP mesh carries real
    traffic, and mixed eBPF/iptables nodes are unsupported.
-10. ✅ **Ceph:** dedicated k8s pool (`k8s-rbd`, unknown to PVE) + a
+10. ✅ **Ceph:** dedicated k8s pool per cluster (unknown to PVE) + a
     subvolumegroup in PVE's existing CephFS + two restricted cephx users, one
     per driver. Created from a rendered script, verified 16/16 —
     [`proxmox-ceph-k8s-setup.md`](proxmox-ceph-k8s-setup.md).

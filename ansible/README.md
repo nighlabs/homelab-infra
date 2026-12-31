@@ -465,8 +465,8 @@ needs all of these.
 **In the repo**
 
 1. A key under `clusters:` in `inventory/nodes.yml` with its own `index` and
-   non-overlapping `node_number`s. The kubeconfig, ASN, LoadBalancer range and
-   vault names all derive from the key and the `index`.
+   non-overlapping `node_number`s. The kubeconfig, ASN, LoadBalancer range,
+   vault names and Ceph names all derive from the key and the `index`.
 2. `gitops/deployment/<cluster>/`, copied from an existing cluster, with
    `sync.yaml` and `apps.yaml` pointing at the new cluster's own paths.
 3. `gitops/apps/<cluster>/kustomization.yaml`, listing the apps it runs.
@@ -480,10 +480,8 @@ Both `gitops/` directories must be merged and in the signed artifact before
    and an ESO service account granted exactly those two vaults (`SECRETS.md`).
 5. A DNS zone, and a Cloudflare token scoped to it.
 6. pfSense: paste the regenerated FRR config and update the node alias.
-
-⚠ **Not ready for a second cluster yet:** the Ceph pool, subvolumegroup and cephx
-users have one fixed name each (`ceph_csi` in `vars.yml`), so two clusters would
-share them, and either could delete the other's volumes.
+7. Ceph: create the cluster's own pool, subvolumegroup and cephx users, and store
+   the two keys in its platform vault (`docs/proxmox-ceph-k8s-setup.md`).
 
 Then run `site.yml -e cluster_filter=<cluster>` so the existing clusters are left
 alone.

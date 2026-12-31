@@ -53,7 +53,7 @@ infrastructure/           # controllers, in dependency order:
   external-secrets/         #   ESO chart (1Password SDK provider; chart installs its CRDs, ADR-0039)
 infrastructure-config/    # CRs CONSUMED BY those controllers (CRDs arrive with the chart,
   cert-manager/           #   so same-pass apply fails): ClusterIssuers + wildcard Certificate
-  ceph-csi/               #   CephConnection, ClientProfile, 2 Drivers, 2 StorageClasses
+  ceph-csi/               #   CephConnection, ClientProfile, 2 Drivers, 3 StorageClasses
   external-secrets/       #   2 ClusterSecretStores + the platform ExternalSecrets (ADR-0038)
 apps/                     # workloads only (none yet)
   <cluster>/                #   the list of apps THAT cluster runs

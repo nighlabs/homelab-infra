@@ -181,7 +181,7 @@ the other.
   edit either way, since both are already per-cluster. The cephx users
   (`k8s-rbd`, `k8s-cephfs`) are fleet-wide names today; a second cluster on
   the same Ceph should get its own cephx users and caps rather than a copy of
-  the key.
+  the key. *(Cephx users settled by [ADR-0044](0044-per-cluster-ceph-pool-group-and-users.md).)*
 - **Failure cost is set by ESO's built-in rate limiter, not by this design.**
   ESO has no backoff knob. A failing object retries at a 7 min cap, forever
   (~206 calls/day each; corrected 2026-12-30 from a misread 1000 s / ~86), and `refreshInterval` does not apply to failures. The
