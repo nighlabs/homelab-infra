@@ -134,3 +134,45 @@
               (`qm terminal <vmid>`), then re-run this play to finish the
               cleanup. Every node that did come up has already been cleaned.
             quiet: true
+
+    # --- Proxmox HA -----------------------------------------------------------
+    # Nodes with `ha: true` float: PVE live-migrates them off a host put in
+    # maintenance, restarts them elsewhere if it dies, and brings them home
+    # afterwards (ADR-0045). Needs the HAManager role (README).
+    #
+    # LAST on purpose: HA restarts or moves a VM it thinks has failed, which must
+    # not happen during first boot. Skipped with `destroy_ignition_snippet: false`,
+    # as that means someone is debugging a boot.
+    #
+    # ⚠ An HA VM arms the watchdog of the host it runs on. If that host then loses
+    # cluster quorum for about a minute it hard-resets, taking EVERY VM on it down.
+    - name: Register floating nodes with Proxmox HA
+      when: destroy_ignition_snippet | bool
+      vars:
+        ha_nodes: "{{ target_nodes | selectattr('value.ha', 'defined') | selectattr('value.ha') | list }}"
+      block:
+        - name: Add each floating node as an HA resource
+          community.proxmox.proxmox_cluster_ha_resources:
+            name: "vm:{{ item.value.vmid | default(1000 + (item.value.node_number | int)) }}"
+            state: present
+            hastate: started
+            comment: "{{ item.key }} (Ansible)"
+          loop: "{{ ha_nodes }}"
+          loop_control:
+            label: "{{ item.key }}"
+
+        # Not strict: a PREFERENCE. ⚠ Don't make it strict, and don't add
+        # anti-affinity between workers: with as many workers as hosts, either
+        # leaves a VM nowhere to go when a host is drained.
+        - name: Prefer each floating node's home host
+          community.proxmox.proxmox_cluster_ha_rules:
+            name: "home-{{ item.key }}"
+            state: present
+            type: node-affinity
+            nodes: ["{{ item.value.pve_host | default(proxmox_node) }}"]
+            resources: ["vm:{{ item.value.vmid | default(1000 + (item.value.node_number | int)) }}"]
+            strict: false
+            comment: "Preferred host (Ansible)"
+          loop: "{{ ha_nodes }}"
+          loop_control:
+            label: "{{ item.key }}"

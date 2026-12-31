@@ -22,7 +22,6 @@
 # `pending` — we want to know whether cicustom is attached right now.
 - name: "{{ cleanup_hostname }} — read the VM's current config"
   community.proxmox.proxmox_vm_info:
-    node: "{{ proxmox_node }}"
     type: qemu
     vmid: "{{ cleanup_vmid | int }}"
     config: current
@@ -67,7 +66,7 @@
 # The wrong-VM assert above, not this gate, is the load-bearing safety check.
 - name: "{{ cleanup_hostname }} — detach cicustom (MUST precede the file delete)"
   community.proxmox.proxmox_kvm:
-    node: "{{ proxmox_node }}"
+    node: "{{ (cleanup_vm_info.proxmox_vms | first).node }}"
     vmid: "{{ cleanup_vmid | int }}"
     delete: cicustom
   when: (cleanup_vm_info.proxmox_vms | first).config.cicustom | default('') | length > 0

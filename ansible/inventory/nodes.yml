@@ -42,6 +42,14 @@
 # every proxmox_*/ceph_*/dmz_* value in group_vars/all/vars.yml is a flat scalar
 # — one Proxmox, one Ceph, one L2. That is the deferred half of ADR-0035.
 
+# Placement (ADR-0045), both optional per node:
+#   pve_host: <name>  The VM's HOME Proxmox host: created there, and with `ha`
+#                     kept there when possible. Default: the `proxmox_node`
+#                     secret. Spread a cluster's workers over different hosts.
+#   ha: true          The VM may float: Proxmox live-migrates it off a host in
+#                     maintenance, restarts it elsewhere if the host dies, and
+#                     brings it home afterwards.
+
 clusters:
   # The single cluster today. A second one = another key here with its own
   # `index`, its own nodes, and non-overlapping node_numbers.

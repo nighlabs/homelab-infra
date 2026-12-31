@@ -206,7 +206,10 @@ RAM suggests — disk fills faster than memory here.
 [ADR-0003](decisions/0003-k3s.md), [ADR-0004](decisions/0004-cluster-shape-kine-single-cp-proxmox-ha.md).
 
 - **Host layer:** VMs on the existing 3-host Proxmox HA cluster, on
-  shared/replicated Ceph, so a host failure restarts the VM elsewhere.
+  shared/replicated Ceph. A node with `ha: true` floats: it live-migrates off a
+  host in maintenance, restarts elsewhere if its host dies, and prefers its home
+  host (`pve_host`) otherwise
+  ([ADR-0045](decisions/0045-floating-vms-with-a-preferred-home-host.md)).
 - **Node layout — target:** 1 dedicated control-plane node (small, 2 vCPU /
   4 GB, **tainted** so no workloads land on it) + 3 workers sized for the
   workload set (RAM-heavy for Qdrant/Postgres). **Today:** a single

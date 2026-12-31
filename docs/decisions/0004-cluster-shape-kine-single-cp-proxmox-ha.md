@@ -2,7 +2,7 @@
 
 - **Date:** 2026-07 (initial design)
 - **Status:** Accepted (only the single all-in-one node exists so far — see `../worklog.md`)
-- **Supersedes / related:** [ADR-0003](0003-k3s.md); [ADR-0006](0006-ceph-csi-external-proxmox-ceph.md) (the storage that makes the datastore durable); `../architecture.md` §3.1–§3.2
+- **Supersedes / related:** extended by [ADR-0045](0045-floating-vms-with-a-preferred-home-host.md) (workers use Proxmox HA too); [ADR-0003](0003-k3s.md); [ADR-0006](0006-ceph-csi-external-proxmox-ceph.md) (the storage that makes the datastore durable); `../architecture.md` §3.1–§3.2
 
 ## Context
 

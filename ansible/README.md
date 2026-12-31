@@ -130,6 +130,15 @@ Step 4 prints the token **value** exactly once — copy it into the
 `proxmox_api_token_secret` field in 1Password. It can't be retrieved later; if lost, delete
 and recreate the token.
 
+**For floating VMs** (`ha: true`, ADR-0045), the token also needs to manage
+Proxmox HA. `--propagate 0` matters: `Sys.Console` stays on `/` itself and does
+not reach the individual hosts.
+
+```bash
+pveum role add HAManager -privs "Sys.Audit Sys.Console"
+pveum acl modify / -user ansible@pve -role HAManager --propagate 0
+```
+
 **Fuss-free alternative:** skip the custom role (steps 2–3) and grant the
 built-in `PVEVMAdmin` role instead — it bundles the `VM.*` privileges plus
 `Datastore.AllocateSpace`/`Datastore.Audit`. Slightly broader than least-
@@ -457,6 +466,23 @@ per-cluster: all clusters share the DMZ/Ceph subnets and the Proxmox vmid space,
 so reusing a number in a second cluster collides on both an IP and a vmid. Both
 are asserted (`playbooks/tasks/load-node-map.yml`) before anything is created.
 
+## Patching a Proxmox host
+
+Floating VMs (`ha: true`) move off and come back by themselves, if you use
+maintenance mode. ⚠ A plain reboot does **not** move them: they stop and wait.
+
+```bash
+ha-manager crm-command node-maintenance enable <host>
+ha-manager status        # wait until no service is left on <host>
+# patch, reboot, and wait for `ceph health` to be HEALTH_OK
+ha-manager crm-command node-maintenance disable <host>
+```
+
+Finish one host, including Ceph recovery, before starting the next. VMs without
+`ha: true` are not moved.
+
+To delete a floating VM, remove it from HA first: `ha-manager remove vm:<vmid>`.
+
 ## Adding a cluster
 
 Untested against real hardware: only one cluster exists today. A new cluster
@@ -466,7 +492,8 @@ needs all of these.
 
 1. A key under `clusters:` in `inventory/nodes.yml` with its own `index` and
    non-overlapping `node_number`s. The kubeconfig, ASN, LoadBalancer range,
-   vault names and Ceph names all derive from the key and the `index`.
+   vault names and Ceph names all derive from the key and the `index`. Give
+   each worker a different `pve_host`.
 2. `gitops/deployment/<cluster>/`, copied from an existing cluster, with
    `sync.yaml` and `apps.yaml` pointing at the new cluster's own paths.
 3. `gitops/apps/<cluster>/kustomization.yaml`, listing the apps it runs.
