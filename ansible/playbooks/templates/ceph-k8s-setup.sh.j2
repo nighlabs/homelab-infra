@@ -91,7 +91,7 @@ if ceph osd pool get "${RBD_POOL}" size >/dev/null 2>&1; then
   APPS=$(ceph osd pool application get "${RBD_POOL}" --format json)
   echo "${APPS}" | grep -q '"rbd"' \
     || die "pool '${RBD_POOL}' exists but is NOT tagged for rbd (apps: ${APPS}).
-       Refusing to touch it. Pick another name (`ceph:` in inventory/nodes.yml), or
+       Refusing to touch it. Pick another name ('ceph:' in inventory/nodes.yml), or
        investigate what owns this pool."
   if pvesm status 2>/dev/null | awk '{print $1}' | grep -qx "${RBD_POOL}"; then
     die "pool '${RBD_POOL}' is registered as a PVE storage. That means Proxmox

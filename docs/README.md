@@ -57,7 +57,7 @@ docs/
 - **Blinding.** The repo and its OCI artifact are public. No real subnets, VLAN
   tags, bridge names, addresses or ASNs other than the two private-range ones
   (`64512`, `64601`) in any committed doc — use `${placeholder}` and `x.x.x.N`.
-  `snoop-a2o` and `phoenix-1` are already public and fine. The pod CIDR
+  `k8s-testnode`, `snoop-a2o` (its former name) and `phoenix-1` are already public and fine. The pod CIDR
   `10.42.0.0/16` is a deliberate cleartext constant.
 - **Cross-references.** Link ADRs as `ADR-NNNN` with a relative link. Code paths
   are backticked and repo-relative. Section numbers inside a doc are fine to

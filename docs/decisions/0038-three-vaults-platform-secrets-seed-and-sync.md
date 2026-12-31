@@ -1,7 +1,7 @@
 # ADR-0038: Three vaults by lifecycle and reader; ESO keeps the Ansible-seeded platform Secrets current from the same vault
 
 - **Date:** 2026-10-04
-- **Status:** Accepted, verified live on `testnode` (2026-10-05, `../worklog.md`). The from-scratch rebuild proof is still owed
+- **Status:** Accepted, verified live on `testnode` (2026-10-05, `../worklog.md`). From-scratch rebuild proven 2026-12-31
 - **Supersedes / related:** **partially supersedes [ADR-0034](0034-secrets-store-1password.md) — its vault layout only** (two vaults → three; the `op` CLI, grouped fields, desktop-app auth and the rate-limit analysis all stand). **Decides the "does ESO adopt the bootstrap-seeded Secrets?" open question** that ADR-0009 and ADR-0034 left for this milestone. Keeps [ADR-0026](0026-per-cluster-derivation-from-index.md)'s per-cluster blast-radius rule and [ADR-0033](0033-secrets-fact-broker.md)'s single-loader seal. Related: [ADR-0021](0021-topology-blinding-postbuild-substitution.md) (`cluster-topology` is unaffected — still Ansible-seeded permanently), [ADR-0035](0035-site-scope-multiple-proxmox-clusters.md) (the zone question decides how the Cloudflare token forks at cluster #2), [ADR-0040](0040-whether-infrastructure-config-splits-per-domain.md) (the tier-gating consequence). Code: `ansible/playbooks/tasks/load-secrets.yml`, `ansible/inventory/group_vars/all/vars.yml`, `ansible/playbooks/bootstrap-cluster.yml`, `gitops/infrastructure/external-secrets/`, `gitops/infrastructure-config/external-secrets/`, `ansible/SECRETS.md`.
 
 ## Context

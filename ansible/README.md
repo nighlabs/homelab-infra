@@ -284,7 +284,7 @@ once with `source .venv/bin/activate` and drop the prefix):
 ```bash
 uv run ansible-playbook site.yml              # template + nodes + Calico + Flux
 uv run ansible-playbook playbooks/provision-nodes.yml \
-    -e node_filter=snoop-a2o                  # just provision one node
+    -e node_filter=k8s-testnode               # just provision one node
 uv run ansible-playbook playbooks/bootstrap-cluster.yml \
                                               # wait for k3s + prime Calico
 uv run ansible-playbook playbooks/flux-bootstrap.yml \

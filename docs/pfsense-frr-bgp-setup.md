@@ -259,7 +259,7 @@ router bgp 64512
  neighbor testnode peer-group
  neighbor testnode remote-as 64601
  neighbor ${node_ip} peer-group testnode
- neighbor ${node_ip} description snoop-a2o
+ neighbor ${node_ip} description k8s-testnode
  !
  address-family ipv4 unicast
   neighbor testnode activate

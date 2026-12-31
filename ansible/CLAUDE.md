@@ -13,17 +13,17 @@ How to run and verify anything: `README.md` in this directory.
 ## Current state and next step
 
 **Everything `site.yml` does is live and verified on a from-scratch run
-(2026-08-30)** on the single all-in-one node `snoop-a2o`: template → Flatcar VM
-shell → k3s server → Calico (v3.32.1, eBPF, BGP no-encap, LB IPAM, pfSense
+(2026-12-31)** on the single all-in-one node `k8s-testnode`: template → Flatcar VM
+shell → k3s server → Calico (v3.32.4, eBPF, BGP no-encap, LB IPAM, pfSense
 session `Established`, LB IPs reachable) → Flux
 (operator + sync-less `FluxInstance`, cosign-verified OCI source, all tiers
 Ready, Calico adopted with no diff war). Evidence: worklog entries for
-2026-08-16, 2026-08-29 and 2026-08-30.
+2026-08-16, 2026-08-29, 2026-08-30 and 2026-12-31.
 
 **Delivered from Git so far (both verified live, worklog 2026-09-05):** NGINX
 Gateway Fabric (Gateway API CRD tier, shared Gateway, LB reachable,
 source-IP preserved), cert-manager (DNS-01 wildcard issued, HTTPS on the
-Gateway, `infrastructure-config` tier) and **ceph-csi** (both StorageClasses
+Gateway, `infrastructure-config` tier) and **ceph-csi** (all three StorageClasses
 provisioning against the existing Proxmox Ceph; worklog 2026-09-07).
 **ESO is live** (1Password SDK provider, three vaults, ADR-0038; worklog
 2026-10-05). **Next:** Postgres + Redis → LiteLLM → … The controller and

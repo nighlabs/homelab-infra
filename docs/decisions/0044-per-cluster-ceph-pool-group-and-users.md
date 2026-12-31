@@ -1,7 +1,7 @@
 # ADR-0044: Each cluster gets its own Ceph pool, subvolumegroup and cephx users
 
 - **Date:** 2026-12-30
-- **Status:** Accepted. Render tested with a made-up second cluster; no objects exist on Ceph under the new names yet. `testnode` moves to them at its next rebuild
+- **Status:** Accepted, verified on `testnode` (rebuilt 2026-12-31, `../worklog.md`). No second cluster exists yet
 - **Supersedes / related:** extends [ADR-0006](0006-ceph-csi-external-proxmox-ceph.md); settles the cephx question left open by [ADR-0038](0038-three-vaults-platform-secrets-seed-and-sync.md); [ADR-0043](0043-k8up-to-append-only-restic-server-on-the-nas.md) (backups)
 
 ## Context
@@ -18,9 +18,8 @@ commit or a Flux prune takes its data with it.
 - **Names derive from the cluster key:** `k8s-<cluster>-rbd` (pool and user),
   `k8s-<cluster>` (group), `k8s-<cluster>-cephfs` (user). The render refuses if
   any two clusters share one.
-- **`testnode` is renamed too, at its next from-scratch rebuild.** It holds no
-  volumes, so nothing needs moving. The old pool, group and users (`k8s-rbd`,
-  `k8s`, `client.k8s-rbd`, `client.k8s-cephfs`) are then deleted by hand.
+- **`testnode` was renamed too,** by a from-scratch rebuild. It held no volumes,
+  so nothing needed moving, and its original pool, group and users were deleted.
 - **Add `ceph-rbd-retain`**, identical to `ceph-rbd` except
   `reclaimPolicy: Retain`. `ceph-rbd` stays the default.
 
@@ -49,8 +48,6 @@ commit or a Flux prune takes its data with it.
 - **Retained volumes are never cleaned up.** Images have to be deleted by hand.
   Retain is not a backup.
 - **A cluster's names are fixed once it holds volumes.**
-- ⚠ **Between merging this and the rebuild, don't run `bootstrap-cluster.yml`
-  against the running `testnode`**, and don't store its new keys early. Either
-  one mixes old and new names and breaks its storage. A StorageClass's pool is
-  also immutable, so the live classes could not follow the rename.
+- **Renaming a running cluster means a rebuild.** A StorageClass's pool is
+  immutable, so live classes cannot follow a rename.
 - Each new cluster needs one manual run of the Ceph runbook.
