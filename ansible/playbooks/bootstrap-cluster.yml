@@ -401,9 +401,14 @@
       kubernetes.core.k8s_info:
         kind: Node
         kubeconfig: "{{ kubeconfig_local }}"
+      # Count against the inventory, or this passes as soon as the server is Ready
+      # and Flux starts before any worker has joined.
+      vars:
+        expected_nodes: >-
+          {{ clusters[cluster_name].nodes.values() | selectattr('role', 'defined') | list | length }}
       register: node_info
       until: >-
-        node_info.resources | length > 0 and
+        node_info.resources | length >= (expected_nodes | int) and
         (node_info.resources | map(attribute='status.conditions', default=[]) | flatten
          | selectattr('type', 'equalto', 'Ready')
          | selectattr('status', 'equalto', 'True') | list | length)

@@ -21,6 +21,8 @@ the way it is: `../docs/decisions/` (ADR-NNNN). What's been verified when:
   artifact-relative: `./deployment/testnode`, `./crds`, `./infrastructure`,
   `./apps/testnode` — **no `./gitops` prefix**. Get this wrong and the source goes Ready
   while the Kustomization fails "path not found".
+- **testnode follows `latest`; `nc-prod` follows `stable`**, which moves only when
+  someone runs `.github/workflows/gitops-promote.yml` (ADR-0041).
 - The `latest` tag is mutable by design and is moved only *after* the digest
   is signed. To freeze on a known-good artifact, set `ref.digest` in
   `deployment/testnode/source.yaml`. `--reproducible` stabilises the layer

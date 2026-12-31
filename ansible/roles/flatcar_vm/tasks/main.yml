@@ -34,7 +34,7 @@
   delegate_to: localhost
   changed_when: false
 
-# k3s server config + sysupdate transfer config, rendered into files/ so the
+# k3s config (server or agent) + sysupdate transfer config, rendered into files/ so the
 # butane.yaml.j2 `contents.local:` refs resolve under --files-dir. Only for k3s
 # nodes; a bare VM shell (no role) skips this and its butane k3s block. Names
 # here (k3s-config.yaml / k3s-sysupdate.conf) match those local refs exactly.
@@ -44,7 +44,7 @@
     dest: "{{ build_dir.path }}/files/{{ item.dest }}"
     mode: "0644"
   loop:
-    - { src: k3s-config.yaml.j2, dest: k3s-config.yaml }
+    - { src: "{{ 'k3s-agent-config.yaml.j2' if k3s_role == 'agent' else 'k3s-config.yaml.j2' }}", dest: k3s-config.yaml }
     - { src: k3s-sysupdate.conf.j2, dest: k3s-sysupdate.conf }
   loop_control:
     label: "{{ item.dest }}"

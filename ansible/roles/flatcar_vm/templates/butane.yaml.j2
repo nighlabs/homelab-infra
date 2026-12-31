@@ -69,7 +69,7 @@ storage:
     # fetch there hangs and boot-loops. Instead k3s-sysext-download.service (see
     # the systemd section) pulls the image on first boot from the real root,
     # where the network is up, then merges the sysext and starts k3s.
-    # k3s server config (server-only flags) — rendered from k3s-config.yaml.j2.
+    # From k3s-config.yaml.j2 (server) or k3s-agent-config.yaml.j2 (worker).
     - path: /etc/rancher/k3s/config.yaml
       mode: 0600
       contents:
@@ -102,7 +102,7 @@ storage:
 {% if k3s_enabled %}
 
   links:
-    # Enable k3s.service explicitly. The k3s sysext ships the unit but NO
+    # Enable {{ k3s_unit }}.service explicitly. The k3s sysext ships the unit but NO
     # auto-enable drop-in, and the unit file lives inside the sysext (absent at
     # Ignition-provision time), so we can't use systemd.units[].enabled. A wants/
     # symlink is provision-safe: it's a dangling ref on first boot (a harmless
@@ -115,8 +115,8 @@ storage:
     # systemd-sysext merge risks breaking the docker/containerd sysexts. The
     # download unit creates that symlink after the image lands (and
     # systemd-sysupdate re-points it on later patch updates).
-    - path: /etc/systemd/system/multi-user.target.wants/k3s.service
-      target: /usr/local/lib/systemd/system/k3s.service
+    - path: /etc/systemd/system/multi-user.target.wants/{{ k3s_unit }}.service
+      target: /usr/local/lib/systemd/system/{{ k3s_unit }}.service
       hard: false
 {% endif %}
 {% if k3s_enabled %}
@@ -153,7 +153,7 @@ systemd:
         ExecStart=/usr/bin/ln -sf /opt/extensions/k3s/k3s-{{ k3s_version }}-x86-64.raw /etc/extensions/k3s.raw
         ExecStart=/usr/bin/systemctl restart systemd-sysext.service
         ExecStart=/usr/bin/systemctl daemon-reload
-        ExecStart=/usr/bin/systemctl --no-block start k3s.service
+        ExecStart=/usr/bin/systemctl --no-block start {{ k3s_unit }}.service
         [Install]
         WantedBy=multi-user.target
     # Periodic update check for the pinned k3s minor (patch releases only).
@@ -178,7 +178,7 @@ systemd:
     # disk is mounted (data-dir lives there, else the datastore lands on the OS
     # disk). Enablement is via the wants/ symlink above, not `enabled:` here —
     # the unit is absent at provision time.
-    - name: k3s.service
+    - name: {{ k3s_unit }}.service
       dropins:
         - name: 10-after-sysext-and-data.conf
           contents: |

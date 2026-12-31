@@ -1,0 +1,38 @@
+# Flux entrypoint for the workloads layer. dependsOn infrastructure so no app
+# reconciles until Calico + the controllers are Ready (docs/architecture.md §7 dependency
+# order). ./apps/nc-prod is this cluster's own list of apps; it is an empty
+# `resources: []` today, so this reconciles to a no-op until the first workload
+# lands.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: apps
+  namespace: flux-system
+spec:
+  interval: 30m
+  # Artifact-root-relative — no ./gitops prefix (see sync.yaml).
+  path: ./apps/nc-prod
+  prune: true
+  wait: true
+  timeout: 5m
+  # infrastructure-config, not infrastructure: apps get a cluster whose
+  # controllers are Ready AND configured — issuers working, the wildcard cert
+  # issued (that tier's wait: true covers Certificate Ready), and later
+  # StorageClasses/SecretStores present. The chain is
+  # crds -> infrastructure -> infrastructure-config -> apps.
+  dependsOn:
+    - name: infrastructure-config
+  # Present from the start even though ./apps/nc-prod has no ${...} placeholders
+  # yet — the first app that needs one would otherwise substitute it to the empty
+  # string, and with no postBuild block the StrictPostBuildSubstitutions gate
+  # never even looks (substitution only runs when spec.postBuild is set). So the
+  # gate would be silently absent on exactly the tier where a new placeholder is
+  # most likely to be added. Same Ansible-seeded Secret as infrastructure.
+  postBuild:
+    substituteFrom:
+      - kind: Secret
+        name: cluster-topology
+  # Signed OCIRepository source — see source.yaml / infrastructure.yaml.
+  sourceRef:
+    kind: OCIRepository
+    name: flux-system
