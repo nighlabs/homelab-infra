@@ -631,8 +631,9 @@ email** (optional in ACME; LE ended expiry mail in 2025). The Cloudflare token
 is an Ansible-seeded bootstrap Secret, scoped Zone:DNS:Edit + Zone:Zone:Read on
 the one zone. ⚠ The DNS-01 **self-check is pinned to public resolvers**
 (`dns01RecursiveNameserversOnly`) — the pfSense DNS-redirect NAT can answer in
-a public resolver's place, while LE validates only public DNS; the firewall's
-`OkayDnsServers` alias must keep exempting those resolver addresses.
+a public resolver's place, while LE validates only public DNS. A no-redirect
+rule exempts the k3s nodes for those resolvers, so **every new node must be in
+its source alias**. Runbook: [`pfsense-frr-bgp-setup.md`](pfsense-frr-bgp-setup.md) §6.
 
 ### 4.7 Source-IP preservation
 
@@ -759,9 +760,9 @@ rebuildability. Evidence for every ✅ is in [`worklog.md`](worklog.md).
 8. ⬜ **External access:** Cloudflare Tunnel → Gateway, a VPN for admin
    tools, LoadBalancer range closed to the home network; verify source-IP
    preservation on both paths.
-9. ⬜ **Build `nc-prod`** (1 tainted CP + 3 workers). Its first worker's
-   join is a **dataplane event** — the first moment the BGP mesh carries real
-   traffic, and mixed eBPF/iptables nodes are unsupported.
+9. ✅ **`nc-prod`** (1 tainted CP + 3 workers), following `stable`; the BGP
+   mesh carries pod traffic between its nodes. Adding a node is a **dataplane
+   event**: mixed eBPF/iptables nodes are unsupported.
 10. ✅ **Ceph:** dedicated k8s pool per cluster (unknown to PVE) + a
     subvolumegroup in PVE's existing CephFS + two restricted cephx users, one
     per driver. Created from a rendered script, verified 16/16 —

@@ -13,6 +13,49 @@ and private-range ASNs are fine.
 
 ---
 
+## 2026-12-31 — `nc-prod` built: the first multi-node cluster
+
+**Related:** [ADR-0041](decisions/0041-renovate-for-pins-dependabot-for-python.md) ·
+[ADR-0045](decisions/0045-floating-vms-with-a-preferred-home-host.md) ·
+[ADR-0013](decisions/0013-ingress-certs-dns-external-access.md)
+
+**Promotion:** the first `gitops-promote` run pointed `stable` at the digest testnode
+was running healthily.
+
+**Build:** `site.yml -e cluster_filter=nc-prod` created the four VMs on their home
+hosts, and all three workers joined on the first try. The first run timed out
+waiting for the certificate (below); a rerun after the fix finished with 0 failures.
+
+| Check | Result |
+|---|---|
+| Nodes | 4 Ready, all registered with HA |
+| BGP | every node Established with pfSense and with the other three |
+| Pods between workers | all 9 pairs, including a 3 MB transfer |
+| Storage | `ceph-rbd` written and read back on each worker; one `cephfs` volume shared by all three |
+| HTTPS | wildcard certificate valid, chain verified |
+
+**Found: the certificate was blocked by pfSense's DNS redirect.** cert-manager's
+self-check of `1.1.1.1`/`8.8.8.8` was sent to PiHole, while the TXT record was live
+in public DNS. Two causes:
+
+1. The new nodes were missing from the `AllowedSelectExternalDns` alias.
+2. Adding them was not enough. That alias was used in an *inverted redirect*, which
+   only skips itself, and the next DMZ redirect caught the queries anyway. The rule
+   is now a No RDR rule. All five nodes then reached the real Cloudflare and the
+   certificate was issued seconds later.
+
+testnode reached the resolvers directly at first and lost access while the aliases
+were being edited. Why it worked before is not known. The 2026-09-05 entry names
+`OkayDnsServers` as the alias holding the resolvers; it holds only the PiHole.
+
+**Found: Flux does not retry a failed tier early.** `infrastructure-config` has a
+30-minute interval and no `retryInterval`, so after the certificate was issued it
+stayed failed until a reconcile was requested by hand.
+
+**Not tested:** live-migrating these VMs, and losing a host.
+
+---
+
 ## 2026-12-31 — testnode floats; ceph-csi 3.18.2; worker support and `nc-prod` written
 
 **Related:** [ADR-0045](decisions/0045-floating-vms-with-a-preferred-home-host.md) ·
