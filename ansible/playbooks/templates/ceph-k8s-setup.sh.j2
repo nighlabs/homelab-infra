@@ -136,6 +136,9 @@ fi
 # CephFS caps. `ceph auth get-or-create` is idempotent for an IDENTICAL cap set
 # and ERRORS if the user exists with different caps — which is what we want:
 # a silent cap change is how you get a driver that works until it doesn't.
+#
+# ⚠ `--key_type aes` is deliberate. The node's kernel mounts these volumes, and
+# it can't use an `aes256k` key before Linux 7.0 (ADR-0046).
 say "cephx users"
 
 create_user() {
@@ -146,7 +149,7 @@ create_user() {
     info "   re-run ceph-k8s-{{ cluster_name }}-verify.sh. Never \`auth del\` a user in use — every"
     info "   mounted volume on every node authenticates as it.)"
   else
-    ceph auth get-or-create "${entity}" "$@" >/dev/null
+    ceph auth get-or-create "${entity}" "$@" --key_type aes >/dev/null
     info "${entity}: created"
   fi
 }
