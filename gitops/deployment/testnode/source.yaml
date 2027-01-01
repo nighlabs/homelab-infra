@@ -30,13 +30,15 @@ spec:
     # this with `digest: sha256:...` (digest takes precedence over tag).
     tag: latest
   # ⚠ THE POINT OF STEP 3. Reconciliation is gated on a keyless cosign signature
-  # made by THIS repo's GitHub Actions OIDC identity — signed-by-this-workflow,
-  # in-this-repo. matchOIDCIdentity is the same identity the workflow's own
-  # `cosign verify` uses (certificate-identity-regexp + the GitHub OIDC issuer).
+  # made by ONE workflow on ONE branch: gitops-artifact.yml on main. A looser
+  # match would accept a signature from any workflow on any branch, so anyone
+  # able to push a branch could sign. gitops-promote.yml checks the same identity.
+  # ⚠ Renaming that workflow or the main branch changes the identity: first ship
+  # a second matchOIDCIdentity entry for the new name to every cluster.
   # Flux 2.9 (source-controller >=1.9.0) verifies the cosign v3 sigstore-bundle
   # format the workflow produces; no keys to store or rotate.
   verify:
     provider: cosign
     matchOIDCIdentity:
-      - issuer: "^https://token.actions.githubusercontent.com$"
-        subject: "^https://github.com/nighlabs/homelab-infra/.*$"
+      - issuer: '^https://token\.actions\.githubusercontent\.com$'
+        subject: '^https://github\.com/nighlabs/homelab-infra/\.github/workflows/gitops-artifact\.yml@refs/heads/main$'
