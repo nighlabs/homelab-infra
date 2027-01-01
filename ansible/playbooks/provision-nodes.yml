@@ -1,7 +1,7 @@
 ---
-# Provision every Flatcar VM shell in inventory/nodes.yml (currently just
-# k8s-testnode). Clones the template, pins MACs, renders + delivers Ignition,
-# attaches the data disk, boots. No k3s — that's the next task.
+# Provision every Flatcar VM shell in inventory/nodes.yml. Clones the
+# template, pins MACs, renders + delivers Ignition (which carries the k3s config),
+# attaches the data disk, boots, then removes the Ignition snippet.
 #
 # Run:  ansible-playbook playbooks/provision-nodes.yml
 # One:  ansible-playbook playbooks/provision-nodes.yml -e node_filter=k8s-testnode

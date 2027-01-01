@@ -3,8 +3,7 @@
 What this directory does, end to end: build a **rebuildable** Flatcar VM shell —
 two NICs, a separate data disk, key-only SSH — via Ignition delivered through
 Proxmox's config-drive (`cicustom`); bake **k3s** in via the Flatcar k3s sysext;
-wait for k3s to boot and prime **Calico** (with BGP + the LoadBalancer IPAM
-workaround) so the node goes Ready; then **bootstrap Flux**, which adopts that
+wait for k3s to boot and prime **Calico** (with BGP) so the nodes go Ready; then **bootstrap Flux**, which adopts that
 primed Calico and takes ownership of the cluster. Every step is verified on a
 from-scratch `site.yml` run (`docs/worklog.md`). The definition-of-done checks
 for each layer are in **Verify** below; the non-obvious facts about working here
@@ -30,7 +29,9 @@ playbooks/
   provision-nodes.yml    # provision every node in nodes.yml
   bootstrap-cluster.yml  # wait for k3s, fetch kubeconfig, prime Calico + BGP
   flux-bootstrap.yml     # install Flux; it then adopts the primed Calico
-site.yml                 # all four, in dependency order
+  render-frr-config.yml  # pfSense BGP config, to paste (not part of site.yml)
+  render-ceph-setup.yml  # Ceph setup scripts, to run as root (not part of site.yml)
+site.yml                 # the first four, in dependency order
 ```
 
 ## Control-node prerequisites
@@ -45,6 +46,7 @@ Everything the control node needs, in one place (the single source of truth —
 | `uv` | bootstraps the Python venv below | **yes** — install first |
 | `butane` | `flatcar_vm` role — Butane→Ignition transpile (+ a `butane --version` preflight) | **yes** (provisioning) |
 | `helm` | `bootstrap-cluster.yml` — Calico prime via `kubernetes.core.helm` | **yes** (bootstrap) |
+| `op` >= 2.18.0 | every play that reads secrets — the 1Password CLI | **yes** |
 | `kubectl` | the "Verify" steps only — **no play invokes it** (the `k3s kubectl` readyz check runs on the *node*) | recommended |
 | `ssh`, `git` | ansible transport / cloning this repo | baseline |
 
@@ -316,8 +318,8 @@ which *adopts* that same Calico release. The pinned definition lives in
 
 `flux-bootstrap.yml` is the last thing Ansible does to a cluster; after it,
 **changes arrive through Git, not through Ansible**. It helm-installs the
-flux-operator, applies one `FluxInstance` CR, and waits for the three committed
-entrypoint Kustomizations (`crds` → `infrastructure` → `apps`) to go Ready.
+flux-operator, applies one `FluxInstance` CR, and waits for the four committed
+tiers (`crds` → `infrastructure` → `infrastructure-config` → `apps`) to go Ready.
 
 Two things about it that are easy to trip over:
 
@@ -330,8 +332,8 @@ Two things about it that are easy to trip over:
 
 `bootstrap-cluster.yml` is **per-cluster**: it elects one bootstrap primary per
 cluster in `inventory/nodes.yml` and primes each cluster's Calico against that
-cluster's own kubeconfig. Only one cluster exists today, so the multi-cluster path
-is structurally in place but untested against real hardware.
+cluster's own kubeconfig. Different clusters can be built at the same time in
+separate runs, each with its own `cluster_filter`, once the template exists.
 
 ### The Ignition snippet is destroyed after first boot
 
@@ -466,6 +468,10 @@ per-cluster: all clusters share the DMZ/Ceph subnets and the Proxmox vmid space,
 so reusing a number in a second cluster collides on both an IP and a vmid. Both
 are asserted (`playbooks/tasks/load-node-map.yml`) before anything is created.
 
+Set `role: worker` for a worker, and give it a `pve_host` other workers don't
+share. On pfSense, add the node's `neighbor` line and put it in **both** node aliases
+(`../docs/pfsense-frr-bgp-setup.md` §6), or its certificates stay pending.
+
 ## Patching a Proxmox host
 
 Floating VMs (`ha: true`) move off and come back by themselves. Maintenance mode
@@ -492,7 +498,7 @@ To delete a floating VM, remove it from HA first: `ha-manager remove vm:<vmid>`.
 
 ## Adding a cluster
 
-Not yet done against real hardware. A new cluster needs all of these.
+A new cluster needs all of these.
 
 ⚠ Once its key is in `inventory/nodes.yml`, a run without `cluster_filter` covers
 it too, and fails until its vaults and secrets exist. Always pass the filter.
@@ -519,7 +525,8 @@ which must not be newer than what Flux then applies.
    workers, the two per-cluster vaults and their items,
    and an ESO service account granted exactly those two vaults (`SECRETS.md`).
 5. A DNS zone, and a Cloudflare token scoped to it.
-6. pfSense: paste the regenerated FRR config and update the node alias.
+6. pfSense: paste the regenerated FRR config and add the nodes to both node aliases
+   (`../docs/pfsense-frr-bgp-setup.md` §6).
 7. Ceph: create the cluster's own pool, subvolumegroup and cephx users, and store
    the two keys in its platform vault (`docs/proxmox-ceph-k8s-setup.md`).
 
@@ -546,8 +553,8 @@ The k3s server is baked into Ignition via the Flatcar k3s sysext — no manual
 post-boot steps. The ~50 MB sysext image is **downloaded on first boot** by
 `k3s-sysext-download.service` (Ignition can't fetch it in the initramfs — no
 DHCP; see `CLAUDE.md`, "Non-obvious facts"), so k3s is up **~30–60 s after boot**, not
-instantly. The node is **NotReady until Calico** (its CNI arrives later via
-Flux); that's expected here, not a failure. Over SSH to the DMZ IP:
+instantly. The node is **NotReady until Calico** (primed by
+`bootstrap-cluster.yml`); that's expected here, not a failure. Over SSH to the DMZ IP:
 
 - `systemctl status k3s-sysext-download.service` → **active (exited)** on first
   boot (skipped/`condition` on later boots, once the `.raw` is cached)
@@ -575,6 +582,11 @@ Flux); that's expected here, not a failure. Over SSH to the DMZ IP:
   pull-through is proven — `docs/worklog.md`, 2026-08-01)
 - delete the VM, re-run the play → k3s comes up **identically** from Ignition
   (the real rebuild test, same as the shell above)
+
+**On a worker** the service is `k3s-agent`, and the datastore, `secrets-encrypt` and
+API-certificate checks don't apply. Also check that it never got the server token
+(ADR-0047): its `token:` in `/etc/rancher/k3s/config.yaml` must equal the control
+plane's `agent-token:`, not its `token:`. Compare hashes rather than printing them.
 
 ### Calico / cluster bootstrap (`bootstrap-cluster.yml`)
 
@@ -682,7 +694,7 @@ kubectl -n flux-system get deploy kustomize-controller \
 kubectl -n flux-system get ocirepository flux-system             # READY True
 kubectl -n flux-system get ocirepository flux-system \
   -o jsonpath='{.status.conditions[?(@.type=="SourceVerified")].status}'   # True
-kubectl -n flux-system get kustomizations                        # flux-system/crds/infrastructure/apps READY True
+kubectl -n flux-system get kustomizations                        # flux-system + the four tiers READY True
 
 # Substitution actually resolved — the real test of the whole postBuild chain
 kubectl get bgppeer pfsense -o jsonpath='{.spec.peerIP}'         # a real IP, NOT empty

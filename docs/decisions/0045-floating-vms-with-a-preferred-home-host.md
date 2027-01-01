@@ -1,7 +1,7 @@
 # ADR-0045: Kubernetes VMs float between Proxmox hosts, each with a preferred home
 
 - **Date:** 2026-12-31
-- **Status:** Accepted; `testnode` uses it. Live migration through HA verified (worklog 2026-12-31); moving off a host in maintenance is not yet tested with it
+- **Status:** Accepted; every node of both clusters uses it. Live migration through HA verified (worklog 2026-12-31); moving off a host in maintenance is not yet tested with it
 - **Supersedes / related:** extends [ADR-0004](0004-cluster-shape-kine-single-cp-proxmox-ha.md) (Proxmox HA was for the control plane only; now workers too); [ADR-0006](0006-ceph-csi-external-proxmox-ceph.md) (shared storage is what makes moving cheap)
 
 ## Context

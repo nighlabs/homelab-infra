@@ -1,7 +1,7 @@
 # ADR-0044: Each cluster gets its own Ceph pool, subvolumegroup and cephx users
 
 - **Date:** 2026-12-30
-- **Status:** Accepted, verified on `testnode` (rebuilt 2026-12-31, `../worklog.md`). No second cluster exists yet
+- **Status:** Accepted, verified on `testnode` and `nc-prod` (2026-12-31, `../worklog.md`)
 - **Supersedes / related:** extends [ADR-0006](0006-ceph-csi-external-proxmox-ceph.md); settles the cephx question left open by [ADR-0038](0038-three-vaults-platform-secrets-seed-and-sync.md); [ADR-0043](0043-k8up-to-append-only-restic-server-on-the-nas.md) (backups)
 
 ## Context

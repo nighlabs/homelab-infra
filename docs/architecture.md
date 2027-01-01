@@ -21,14 +21,14 @@ clients / agents
       │
       ▼
 ┌─ Kubernetes tier — Flatcar + k3s, VMs on Proxmox HA (no GPU) ──────────────
-│  today: 1 all-in-one node (k8s-testnode)  target: 1 tainted CP + 3 workers
+│  nc-prod: 1 tainted CP + 3 workers      testnode: 1 all-in-one node
 │  datastore: SQLite via kine (no etcd)   HA: Proxmox restarts the VM
 │  CNI: Calico, eBPF dataplane, BGP-routed pods (no encap), no kube-proxy
 │  LB IPs: Calico LoadBalancer IPAM, advertised over BGP to pfSense (FRR)
 │  ingress: NGINX Gateway Fabric (Gateway API), one shared Gateway
 │  certs: cert-manager, Let's Encrypt DNS-01 wildcard, HTTPS on the Gateway
-│  planned: ESO
-│           Postgres · Redis · Qdrant · LiteLLM · RAG/agent · Open WebUI · OTel
+│  secrets: External Secrets Operator, from 1Password
+│  planned: Postgres · Redis · Qdrant · LiteLLM · RAG/agent · Open WebUI · OTel
 │  storage: ceph-csi → the existing Proxmox Ceph (RBD + CephFS)
 │  provisioning: Ansible    delivery: Flux, from a cosign-signed OCI artifact
 └─ LAN — segmented VLAN; firewall scopes :8080 to the cluster ────────────────
@@ -48,12 +48,9 @@ Everything that *isn't* inference — routing, storage, app code, UI,
 observability — has no such constraint and belongs in Kubernetes, where it's
 reproducible and isolated. The two tiers meet at a single HTTP boundary.
 
-**Current state (2026-08-30):** the cluster tier's foundation is live on one
-node — Flatcar VM, k3s, Calico with BGP + eBPF, LoadBalancer IPs routed via
-pfSense, and Flux reconciling a signed OCI artifact — all from a single
-from-scratch `ansible-playbook site.yml`. The Mac tier is designed but not yet
-automated. Everything downstream of Calico in the cluster (Gateway onward) is
-the next milestone. See §7.
+**What exists:** two clusters, `testnode` and `nc-prod`, with everything up to and
+including secrets and storage. No workloads run on them yet, and the Mac tier is
+designed but not automated. See §7.
 
 ---
 
@@ -210,11 +207,11 @@ RAM suggests — disk fills faster than memory here.
   host in maintenance, restarts elsewhere if its host dies, and prefers its home
   host (`pve_host`) otherwise
   ([ADR-0045](decisions/0045-floating-vms-with-a-preferred-home-host.md)).
-- **Node layout — target:** 1 dedicated control-plane node (small, 2 vCPU /
+- **Node layout:** `nc-prod` has 1 dedicated control-plane node (small, 2 vCPU /
   4 GB, **tainted** so no workloads land on it) + 3 workers sized for the
-  workload set (RAM-heavy for Qdrant/Postgres). **Today:** a single
-  `all-in-one` node, `k8s-testnode`, untainted. Node roles, sizes and identity come
-  from `ansible/inventory/nodes.yml`.
+  workload set (RAM-heavy for Qdrant/Postgres), each with a different home host.
+  `testnode` is a single untainted `all-in-one` node that gets every change first.
+  Node roles, sizes and identity come from `ansible/inventory/nodes.yml`.
 - **Distribution:** **k3s** `v1.36.x` (single binary, SQLite datastore).
 - **Datastore:** embedded **SQLite via kine** — no etcd. A single control-plane
   node; availability comes from the Proxmox layer, not an etcd quorum.
@@ -314,7 +311,7 @@ in dependency order:
 |---|---|
 | `build-template.yml` | download the Flatcar proxmoxve image → import → convert to template (idempotent) |
 | `provision-nodes.yml` | per node: render Butane with Jinja2 from the node map → `butane --strict` → upload the `.ign` snippet (SSH) → clone the template, pin MACs, attach disk + `cicustom` (API) → boot → wait for SSH → destroy the snippet |
-| `bootstrap-cluster.yml` | per cluster: wait for k3s `/readyz`, fetch + rewrite the kubeconfig, seed the `cluster-topology` Secret, prime Calico's CRDs, the tigera-operator release and the BGP CRs, wait for Ready |
+| `bootstrap-cluster.yml` | per cluster: wait for k3s `/readyz`, fetch + rewrite the kubeconfig, seed the `cluster-topology`, platform and ESO-token Secrets, prime Calico's CRDs, the tigera-operator release and the BGP CRs, wait for Ready |
 | `flux-bootstrap.yml` | helm-install the flux-operator, apply a sync-less `FluxInstance`, seed the `OCIRepository` + root `Kustomization`, wait for the tiers to go Ready |
 
 - **Auth:** a scoped `ansible@pve` API token (never `root@pam`) for the VM
@@ -446,7 +443,10 @@ about *who reads it, when*:
   `oci://ghcr.io/nighlabs/homelab-infra/gitops` and signs it keyless via the
   GitHub Actions OIDC identity. An `OCIRepository` with `spec.verify` +
   `matchOIDCIdentity` refuses unsigned or forged artifacts. **Pushing to `main`
-  reaches the cluster only after CI has signed it.**
+  reaches the cluster only after CI has signed it.** `testnode` follows the tag
+  `latest`; `nc-prod` follows `stable`, which moves only when someone runs the
+  `gitops-promote` workflow
+  ([ADR-0041](decisions/0041-renovate-for-pins-dependabot-for-python.md)).
 - **The `FluxInstance` is sync-less** (`spec.sync` can't express `verify`).
   Ansible seeds the `OCIRepository` + root `Kustomization`, both committed
   *inside* the path the root reconciles (`gitops/deployment/<cluster>/`), so
@@ -454,9 +454,10 @@ about *who reads it, when*:
 - **Layout — four tiers**, reconciled in `dependsOn` order (see `gitops/CLAUDE.md`):
 
   ```
-  gitops/deployment/<cluster>/  Flux entrypoints: source.yaml, sync.yaml, crds/infrastructure/apps
+  gitops/deployment/<cluster>/  Flux entrypoints: source.yaml, sync.yaml, one file per tier
   gitops/crds/                  CRDs that must be Established before controllers (vendored: Calico, Gateway API, ceph-csi)
   gitops/infrastructure/        controllers: calico, calico-bgp, nginx-gateway-fabric, cert-manager, ceph-csi, external-secrets
+  gitops/infrastructure-config/ their custom resources: issuers + certificate, StorageClasses, secret stores
   gitops/apps/<cluster>/        that cluster's list of workloads, from gitops/apps/base/<app>/ (none yet)
   ```
   The artifact root is `gitops/` itself, so paths inside are artifact-relative
@@ -582,7 +583,7 @@ NIC and the networkd unit (a silent fallback to 1500 defeats the point).
   ([#12890](https://github.com/projectcalico/calico/issues/12890)), and IPs
   then sit `pending` forever while BGP looks healthy.
 - **Advertisement:** `BGPConfiguration.spec.serviceLoadBalancerIPs` + one global
-  `BGPPeer` to pfSense (eBGP: cluster ASN `64601` ↔ pfSense `64512`). A
+  `BGPPeer` to pfSense (eBGP: cluster ASN `64600 + index` ↔ pfSense `64512`). A
   `BGPFilter` exports **only the LB range** with an explicit catch-all `Reject`
   (Calico's default for unmatched routes is *Accept*), so pfSense never learns
   the pod CIDR.
@@ -754,7 +755,7 @@ rebuildability. Evidence for every ✅ is in [`worklog.md`](worklog.md).
    Gateway with a valid LE chain, `:80` redirect-only; the
    `infrastructure-config` tier gates `apps` on certs actually working. Then
    ✅ ceph-csi — ceph-csi-operator v1.1.2 against the existing Proxmox Ceph
-   (Squid 19.2.7): `ceph-rbd` (RWO, cluster default) and `cephfs` (RWX), both
+   (Squid 19.2.7): `ceph-rbd` (RWO, cluster default), `ceph-rbd-retain` and `cephfs` (RWX), all
    provisioning, mounting and reclaiming; RBD mapped by krbd. Then
    ✅ External Secrets Operator — 1Password SDK provider over three vaults
    (ADR-0038); both stores Ready, platform Secrets kept current by `Merge`.
@@ -769,7 +770,7 @@ rebuildability. Evidence for every ✅ is in [`worklog.md`](worklog.md).
    event**: mixed eBPF/iptables nodes are unsupported.
 10. ✅ **Ceph:** dedicated k8s pool per cluster (unknown to PVE) + a
     subvolumegroup in PVE's existing CephFS + two restricted cephx users, one
-    per driver. Created from a rendered script, verified 16/16 —
+    per driver. Created and verified with rendered scripts —
     [`proxmox-ceph-k8s-setup.md`](proxmox-ceph-k8s-setup.md).
 
 **Mac tier**
@@ -841,5 +842,4 @@ Tracked with status **Open** or **Proposed** in the
   gate on storage being functional** — unlike cert-manager, whose `Certificate`
   carries a real Ready condition. Anything that must not start before storage
   works needs its own check.
-- Tests still owed: ceph-csi version vs Proxmox Ceph + kernel features on a real
-  PVC; the actual API blip during a Proxmox HA restart of the CP VM.
+- Tests still owed: the actual API blip during a Proxmox HA restart of the CP VM.

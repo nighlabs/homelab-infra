@@ -114,11 +114,11 @@ AddonManager would fight Flux, and deleting the manifest prunes Calico).
   `calico_version` in `ansible/inventory/group_vars/all/vars.yml` and
   `helmrelease.yaml`'s `version:` move in lockstep (both Renovate-tracked).
 - **The same holds for the CRDs, the BGP CRs and the endpoint ConfigMap** — Ansible applies the committed files, Flux adopts. When
-  Ansible applies a manifest carrying `${var}`, it uses
-  `flux build kustomization --strict-substitute` with cluster access — never
-  `kustomize build` (which emits the literal `${var}`, a valid string, and
-  applies it cleanly), and never `--dry-run` (which **skips** Secret/ConfigMap
-  substitutions).
+  Ansible applies a manifest carrying `${var}`, it
+  replaces each placeholder itself, from the same values it seeds into
+  `cluster-topology`. ⚠ A new placeholder in one of those files must be added to
+  `bootstrap-cluster.yml` too, or the literal `${var}` is applied. Never use plain
+  `kustomize build` for this; it leaves the placeholders in.
 - **Keep the dual-applied set small.** It is exactly the items above plus the
   Flux root. Everything else is Flux-only.
 - A healthy adoption is *boring*: HelmRelease Ready, no Calico pod restarts,

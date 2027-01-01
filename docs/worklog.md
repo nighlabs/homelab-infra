@@ -13,6 +13,40 @@ and private-range ASNs are fine.
 
 ---
 
+## 2027-01-01 — both clusters rebuilt; workers join with their own token
+
+**Related:** [ADR-0047](decisions/0047-separate-k3s-agent-token.md)
+
+Workers used to hold the k3s server token, which is effectively cluster-admin. They
+now get a separate agent token. Both server tokens were replaced in 1Password and
+`k3s_agent_token_nc-prod` was added. Every VM was then destroyed and rebuilt.
+
+**Build:** one `site.yml` run per cluster, at the same time, sharing the existing
+Flatcar template. They took 10 and 11 minutes, with no failures.
+
+| Check | testnode | nc-prod |
+|---|---|---|
+| Nodes Ready, k3s v1.36.8, Flatcar 4757.2.6 | 1 | 4 |
+| Flux tiers Ready, artifact signature verified | yes (`latest`) | yes (`stable`) |
+| BGP sessions per node | 1 | 4 (pfSense and the other three nodes) |
+| HTTPS through the Gateway | valid chain, 404 as no app is installed | same |
+| `ceph-rbd` and `cephfs`, 20 MB written then read by a second pod | intact | intact, across two workers |
+
+**Tokens, compared by hash on the nodes:** all three workers hold the same value, which
+is the control plane's `agent-token` and not its `token`. testnode has no agent token,
+so k3s links that file to the server token, as documented.
+
+**Still true:** Flux's controllers, ESO and the tigera-operator run on `nc-prod`'s
+workers, so root on a worker can still reach powerful service-account tokens.
+
+**Docs:** the READMEs and `architecture.md` still described one node, with the Gateway,
+certificates, storage and ESO as future work. Both `CLAUDE.md` files also said the
+bootstrap uses `flux build`; it replaces the placeholders itself.
+
+**Not tested:** `ceph-rbd-retain` on these builds, and losing a Proxmox host.
+
+---
+
 ## 2026-12-31 — nodes advertise only their own LoadBalancer route
 
 pfSense had eight paths to `nc-prod`'s LB range: four through the control plane,
