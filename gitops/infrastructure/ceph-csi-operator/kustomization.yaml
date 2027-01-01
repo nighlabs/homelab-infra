@@ -19,7 +19,7 @@ kind: Kustomization
 # schema and the controller that reads it are one unit.
 #
 # ⚠ Never hand-edit the vendored files. Everything environment-specific is a CR
-# a tier down; there is nothing here that should need changing.
+# a tier down; the permission and placement changes are the patches below.
 resources:
   - operator.yaml
   - csi-rbac.yaml
@@ -44,3 +44,97 @@ resources:
 # their own directory (see ../calico-bgp/kustomization.yaml). That is the other
 # reason every ceph-csi CR is a tier down rather than here.
 namespace: ceph-csi
+
+patches:
+  # Upstream lets every driver pod create a token for ANY service account and read
+  # every Secret, and the node plugins run on every worker, so root on one could
+  # become cluster-admin (ADR-0048). Tokens are only for Vault-backed encryption,
+  # which this repo doesn't use. Secrets are only read from this namespace, so that
+  # access moves to the namespaced Roles.
+  # ⚠ The `test` lines fail the build if a version bump reorders the rules. Fix the
+  # indexes then; don't drop the tests.
+  - target:
+      kind: ClusterRole
+      name: ceph-csi-operator-rbd-nodeplugin-cr
+    patch: |
+      - op: test
+        path: /rules/5/resources
+        value: [serviceaccounts/token]
+      - op: remove
+        path: /rules/5
+      - op: test
+        path: /rules/0/resources
+        value: [secrets]
+      - op: remove
+        path: /rules/0
+  - target:
+      kind: ClusterRole
+      name: ceph-csi-operator-cephfs-nodeplugin-cr
+    patch: |
+      - op: test
+        path: /rules/4/resources
+        value: [serviceaccounts/token]
+      - op: remove
+        path: /rules/4
+      - op: test
+        path: /rules/1/resources
+        value: [secrets]
+      - op: remove
+        path: /rules/1
+  - target:
+      kind: ClusterRole
+      name: ceph-csi-operator-rbd-ctrlplugin-cr
+    patch: |
+      - op: test
+        path: /rules/16/resources
+        value: [serviceaccounts/token]
+      - op: remove
+        path: /rules/16
+      - op: test
+        path: /rules/0/resources
+        value: [secrets]
+      - op: remove
+        path: /rules/0
+  - target:
+      kind: ClusterRole
+      name: ceph-csi-operator-cephfs-ctrlplugin-cr
+    patch: |
+      - op: test
+        path: /rules/24/resources
+        value: [serviceaccounts/token]
+      - op: remove
+        path: /rules/24
+      - op: test
+        path: /rules/0/resources
+        value: [secrets]
+      - op: remove
+        path: /rules/0
+  - target:
+      kind: Role
+      name: ceph-csi-operator-(rbd|cephfs)-(node|ctrl)plugin-r
+    patch: |
+      - op: add
+        path: /rules/-
+        value:
+          apiGroups: [""]
+          resources: [secrets]
+          verbs: [get]
+  # The operator can create deployments in any namespace, so it runs on the control
+  # plane. The driver pods it creates do not.
+  - target:
+      kind: Deployment
+      name: ceph-csi-operator-controller-manager
+    patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: ceph-csi-operator-controller-manager
+      spec:
+        template:
+          spec:
+            nodeSelector:
+              node-role.kubernetes.io/control-plane: "true"
+            tolerations:
+              - key: node-role.kubernetes.io/control-plane
+                operator: Exists
+                effect: NoSchedule

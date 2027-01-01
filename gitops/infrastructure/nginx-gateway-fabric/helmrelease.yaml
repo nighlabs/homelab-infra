@@ -24,6 +24,23 @@ spec:
     remediation:
       retries: 3
   values:
+    # On the control plane, not a worker: the controller can create deployments
+    # in any namespace (ADR-0048).
+    # The nginx pods that carry traffic stay on the workers.
+    nginxGateway:
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: "true"
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+    certGenerator:
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: "true"
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
     nginx:
       # Two data-plane pods on different nodes, so losing a node doesn't take
       # down all ingress. Single-node clusters patch this to 1

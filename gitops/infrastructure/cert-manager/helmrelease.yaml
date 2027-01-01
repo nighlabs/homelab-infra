@@ -21,6 +21,30 @@ spec:
     remediation:
       retries: 3
   values:
+    # On the control plane, not a worker: it can create pods in any namespace (ADR-0048).
+    # The chart has a global selector but no global tolerations.
+    global:
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: "true"
+    tolerations:
+      - key: node-role.kubernetes.io/control-plane
+        operator: Exists
+        effect: NoSchedule
+    webhook:
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+    cainjector:
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+    startupapicheck:
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
     # ⚠ DNS-01 self-check MUST use public resolvers, permanently — this is not
     # a tuning knob. cert-manager pre-checks the _acme-challenge TXT before
     # asking LE to validate, and by default it asks the CLUSTER's resolver
