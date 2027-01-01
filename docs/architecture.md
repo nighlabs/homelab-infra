@@ -462,6 +462,9 @@ about *who reads it, when*:
   ```
   The artifact root is `gitops/` itself, so paths inside are artifact-relative
   (`./infrastructure`, not `./gitops/infrastructure`).
+- **Flux and the tigera-operator run on the control plane**, not on workers, because
+  their service accounts can take over the cluster
+  ([ADR-0048](decisions/0048-privileged-controllers-on-the-control-plane.md)).
 - **"Ansible primes, Flux adopts."** Flux's own pods need a CNI, but the CNI is
   Flux-managed — so Ansible installs Calico once from the *same committed
   definition* (one `values.yaml`, one vendored CRD file, the same BGP

@@ -7,6 +7,12 @@
 #   2. Flux → kustomization.yaml's configMapGenerator turns this into the
 #      `calico-values` ConfigMap, which helmrelease.yaml reads via valuesFrom.
 #
+# The operator can read every Secret and create pods anywhere, so it runs on the
+# control plane, not on a worker (ADR-0048). The chart already tolerates the taint,
+# and merges this with its own `kubernetes.io/os` selector.
+nodeSelector:
+  node-role.kubernetes.io/control-plane: "true"
+
 # The chart maps `installation:` straight onto the operator's Installation CR.
 installation:
   cni:
