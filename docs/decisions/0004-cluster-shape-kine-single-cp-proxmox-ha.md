@@ -1,7 +1,7 @@
 # ADR-0004: Cluster shape: SQLite via kine, one tainted control plane with HA from Proxmox, 1 CP + 3 workers
 
 - **Date:** 2026-07 (initial design)
-- **Status:** Accepted (only the single all-in-one node exists so far — see `../worklog.md`)
+- **Status:** Accepted, implemented by `nc-prod` (2026-12-31, `../worklog.md`)
 - **Supersedes / related:** extended by [ADR-0045](0045-floating-vms-with-a-preferred-home-host.md) (workers use Proxmox HA too); [ADR-0003](0003-k3s.md); [ADR-0006](0006-ceph-csi-external-proxmox-ceph.md) (the storage that makes the datastore durable); `../architecture.md` §3.1–§3.2
 
 ## Context

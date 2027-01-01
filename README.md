@@ -17,13 +17,13 @@ clients / agents
 ┌─ Kubernetes tier — Flatcar + k3s, VMs on Proxmox HA (no GPU) ─┐
 │  1 control-plane VM (tainted · SQLite/kine · no etcd) + 3 workers
 │  Calico: eBPF dataplane, BGP-routed pods, LB IPs advertised to pfSense
-│  LiteLLM gateway · Postgres · Redis · Qdrant · RAG/agent · Open WebUI
+│  planned: LiteLLM · Postgres · Redis · Qdrant · RAG/agent · Open WebUI
 │  storage: ceph-csi → the existing Proxmox Ceph (RBD + CephFS)
 │  provisioning: Ansible     delivery: Flux ← cosign-signed OCI artifact
 └───────────────────────────────────────────────────────────────┘
       │  LAN — segmented VLAN, firewall scopes :8080 to the cluster
       ▼
-┌─ Mac Studio (256 GB) — native, Metal ─────────────────────────┐
+┌─ Mac Studio (256 GB) — native, Metal (planned) ───────────────┐
 │  llama-swap (one stable endpoint :8080) → vllm-mlx per model
 └───────────────────────────────────────────────────────────────┘
 ```
@@ -46,39 +46,43 @@ Start at [`docs/README.md`](docs/README.md) — it maps the set. The short versi
 |---|---|
 | `docs/` | Architecture, decision records, worklog, runbooks. |
 | `ansible/` | Owns **all** provisioning: Proxmox VM lifecycle, Flatcar Ignition generation (Butane + Jinja2), k3s install, Calico priming, and bootstrapping Flux as the last step. |
-| `gitops/` | Flux-managed cluster contents — `deployment/` entrypoints, `crds/`, `infrastructure/` controllers, `apps/` workloads. Built into a signed OCI artifact by `.github/workflows/gitops-artifact.yml`. |
+| `gitops/` | Flux-managed cluster contents — `deployment/` entrypoints, `crds/`, `infrastructure/` controllers, `infrastructure-config/` their settings, `apps/` workloads. Built into a signed OCI artifact by `.github/workflows/gitops-artifact.yml`. |
+| `scripts/` | `vendor.sh` regenerates the vendored CRDs and manifests. |
 
-## Current status (2026-12-31)
+## Current status (2027-01-01)
 
-The cluster tier's foundation is **live on one node** (`k8s-testnode`, an
-all-in-one k3s server), all of it from a single from-scratch
-`ansible-playbook site.yml`:
+**Two k3s clusters are live**, each built by a single `ansible-playbook site.yml`
+run. Neither runs any apps yet.
 
-- **Flatcar VM** — two NICs (DMZ + Ceph public at MTU 8996), separate data
-  disk, key-only SSH, fully static addressing; the Ignition snippet is destroyed
-  after first boot.
-- **k3s `v1.36.8`** via the Flatcar sysext, secrets-encryption on from boot 1,
-  unattended patch updates proven.
-- **Calico `v3.32.4`** — eBPF dataplane (no kube-proxy), BGP-routed pods with no
-  encapsulation, LoadBalancer IPs allocated by Calico and advertised over BGP to
-  pfSense/FRR; reachable from another segment.
-- **Flux `2.9.x`** via the Flux Operator, reconciling a **cosign-signed OCI
-  artifact** (`SourceVerified=True`); it adopted the Ansible-primed Calico
-  without a diff war.
+| Cluster | Shape | Follows |
+|---|---|---|
+| `testnode` | one all-in-one node | artifact tag `latest`: every merge |
+| `nc-prod` | one tainted control plane + three workers, spread over the Proxmox hosts | artifact tag `stable`: only what is promoted |
 
-**Next:** the rest of the stack from Git in dependency order — NGINX Gateway
-Fabric + cert-manager → ceph-csi → External Secrets Operator (1Password SDK
-provider — no in-cluster secrets server) → Postgres + Redis → LiteLLM → Qdrant
-→ RAG → Open WebUI → OTel. Then the
-control-plane taint and worker nodes, then the Mac tier. Detail in
+Running on both:
+
+- **Flatcar VMs** with static addressing, floating between Proxmox hosts through
+  Proxmox HA.
+- **k3s `v1.36.x`** via the Flatcar sysext, with unattended patch updates. Workers
+  join with their own token, never the server's.
+- **Calico `v3.32.4`**: eBPF dataplane (no kube-proxy), BGP-routed pods,
+  LoadBalancer IPs advertised to pfSense.
+- **Flux `2.9.x`**, reconciling a **cosign-signed OCI artifact**.
+- **NGINX Gateway Fabric + cert-manager**: HTTPS on a shared Gateway with a
+  Let's Encrypt wildcard certificate.
+- **ceph-csi**: block and shared-file volumes on the existing Proxmox Ceph.
+- **External Secrets Operator**, reading 1Password.
+
+**Next:** Postgres + Redis → LiteLLM → Qdrant → RAG → Open WebUI → OTel. The Mac
+tier is designed but not built. Detail in
 [`docs/architecture.md` §7](docs/architecture.md#7-bring-up-order--built-and-remaining).
 
 ## Quick start
 
-Provisioning runs from a control node with `uv`, `butane`, and `helm` installed,
-a scoped Proxmox API token, an SSH user on the PVE host, and a 1Password
-Manager access token in the macOS Keychain. The full prerequisite list, the
-one-time Proxmox and 1Password setup, and the definition-of-done checks live in
+Provisioning runs from a control node with `uv`, `butane`, `helm` and the
+1Password CLI (`op`) installed, a scoped Proxmox API token, and an SSH user on
+the PVE host. `op` signs in through the 1Password app, so no token is stored. The
+full prerequisite list, the one-time Proxmox and 1Password setup, and the definition-of-done checks live in
 [`ansible/README.md`](ansible/README.md) — start there. The short version, from
 the repo root:
 
@@ -87,7 +91,7 @@ uv sync
 cd ansible
 uv run ansible-galaxy collection install -r requirements.yml
 # create the vault + item per ansible/SECRETS.md, turn on the op CLI integration, then:
-uv run ansible-playbook site.yml
+uv run ansible-playbook site.yml -e cluster_filter=testnode   # omit the filter for every cluster
 ```
 
 `site.yml` builds the Flatcar template, provisions every node in

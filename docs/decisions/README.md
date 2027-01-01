@@ -28,7 +28,7 @@ Rules:
 | [0001](0001-native-inference-on-the-mac.md) | Inference runs natively on the Mac Studio; everything else runs in Kubernetes | Accepted |
 | [0002](0002-vllm-mlx-behind-llama-swap.md) | Inference engine: vllm-mlx per model behind llama-swap | Accepted |
 | [0003](0003-k3s.md) | Kubernetes distribution: k3s | Accepted |
-| [0004](0004-cluster-shape-kine-single-cp-proxmox-ha.md) | Cluster shape: SQLite via kine, one tainted control plane with HA from Proxmox, 1 CP + 3 workers | Accepted (one all-in-one node so far) |
+| [0004](0004-cluster-shape-kine-single-cp-proxmox-ha.md) | Cluster shape: SQLite via kine, one tainted control plane with HA from Proxmox, 1 CP + 3 workers | Accepted, implemented by `nc-prod` (2026-12-31) |
 | [0005](0005-flatcar-k3s-sysext-ignition-config-drive.md) | Node OS: Flatcar with the k3s sysext; Ignition via the cloud-init config drive | Accepted |
 | [0006](0006-ceph-csi-external-proxmox-ceph.md) | Persistent storage: ceph-csi-operator against the existing Proxmox Ceph | Accepted, verified (2026-09-07) |
 | [0007](0007-ansible-not-terraform.md) | Provisioning: Ansible only — Terraform/OpenTofu dropped | Accepted |
@@ -70,13 +70,13 @@ Rules:
 | [0038](0038-three-vaults-platform-secrets-seed-and-sync.md) | 2026-10-04 | Three vaults by lifecycle and reader (`homelab-infra` / `homelab-platform-<cluster>` / `homelab-apps-<cluster>`); ESO keeps the Ansible-seeded platform Secrets current with `creationPolicy: Merge` | Accepted, verified live (2026-10-05); partially supersedes 0034, decides the adoption question |
 | [0039](0039-helm-installs-crds-over-the-apply-limit.md) | 2026-10-04 | The 262144-byte limit is client-side apply's annotation; Helm installs larger CRDs, so ESO's come from its chart | Accepted, verified (server dry-run); corrects 0020/0031's rationale |
 | [0040](0040-whether-infrastructure-config-splits-per-domain.md) | 2026-10-04 | Whether `infrastructure-config` splits into per-domain Kustomizations | Accepted (2026-12-30): **no**, keep one tier — an outage only delays changes to `apps` |
-| [0041](0041-renovate-for-pins-dependabot-for-python.md) | 2026-12-30 | Renovate bumps cluster, Ansible and Actions pins; Dependabot keeps Python; more clusters are upgraded by promoting one artifact | Accepted — Renovate live; promotion not yet implemented |
+| [0041](0041-renovate-for-pins-dependabot-for-python.md) | 2026-12-30 | Renovate bumps cluster, Ansible and Actions pins; Dependabot keeps Python; more clusters are upgraded by promoting one artifact | Accepted — both live: Renovate, and promotion by `gitops-promote` |
 | [0042](0042-cloudflare-by-default-no-split-dns.md) | 2026-12-30 | Every client reaches apps through Cloudflare; no split DNS; direct access only by named exception | Accepted — not yet implemented; VPN for admin access **Open**; partially supersedes 0013 |
 | [0043](0043-k8up-to-append-only-restic-server-on-the-nas.md) | 2026-12-30 | App data is backed up by K8up to an append-only restic server on the NAS | **Proposed** — accept after restore tests; would partially supersede 0015 |
-| [0044](0044-per-cluster-ceph-pool-group-and-users.md) | 2026-12-30 | Each cluster gets its own Ceph pool, subvolumegroup and cephx users; a `Retain` RBD class | Accepted, verified on `testnode`; extends 0006 |
-| [0045](0045-floating-vms-with-a-preferred-home-host.md) | 2026-12-31 | Kubernetes VMs float between Proxmox hosts through Proxmox HA, each with a preferred home | Accepted — not yet used by any VM; extends 0004 |
+| [0044](0044-per-cluster-ceph-pool-group-and-users.md) | 2026-12-30 | Each cluster gets its own Ceph pool, subvolumegroup and cephx users; a `Retain` RBD class | Accepted, verified on both clusters; extends 0006 |
+| [0045](0045-floating-vms-with-a-preferred-home-host.md) | 2026-12-31 | Kubernetes VMs float between Proxmox hosts through Proxmox HA, each with a preferred home | Accepted — used by every node; maintenance-mode move untested; extends 0004 |
 | [0046](0046-k8s-cephx-keys-stay-on-aes-until-kernel-support.md) | 2026-12-31 | Kubernetes cephx keys stay on the `aes` cipher until node kernels support `aes256k` (6.18.66+) | Accepted; extends 0006, 0044 |
-| [0047](0047-separate-k3s-agent-token.md) | 2027-01-01 | Workers join with a separate k3s agent token; the server token stays on servers | Accepted — not yet applied to a cluster; extends 0026 |
+| [0047](0047-separate-k3s-agent-token.md) | 2027-01-01 | Workers join with a separate k3s agent token; the server token stays on servers | Accepted, verified on `nc-prod`; extends 0026 |
 
 ### Open questions without a record yet
 

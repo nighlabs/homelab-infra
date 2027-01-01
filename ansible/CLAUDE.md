@@ -12,20 +12,19 @@ How to run and verify anything: `README.md` in this directory.
 
 ## Current state and next step
 
-**Everything `site.yml` does is live and verified on a from-scratch run
-(2026-12-31)** on the single all-in-one node `k8s-testnode`: template → Flatcar VM
-shell → k3s server → Calico (v3.32.4, eBPF, BGP no-encap, LB IPAM, pfSense
+**Everything `site.yml` does is live and verified on from-scratch runs** of both
+clusters: `testnode` (one all-in-one node) and `nc-prod` (tainted control plane +
+three workers). That is: template → Flatcar VM shells → k3s → Calico (v3.32.4, eBPF, BGP no-encap, LB IPAM, pfSense
 session `Established`, LB IPs reachable) → Flux
 (operator + sync-less `FluxInstance`, cosign-verified OCI source, all tiers
-Ready, Calico adopted with no diff war). Evidence: worklog entries for
-2026-08-16, 2026-08-29, 2026-08-30 and 2026-12-31.
+Ready, Calico adopted with no diff war). Evidence: the worklog.
 
-**Delivered from Git so far (both verified live, worklog 2026-09-05):** NGINX
+**Delivered from Git so far (all verified live):** NGINX
 Gateway Fabric (Gateway API CRD tier, shared Gateway, LB reachable,
-source-IP preserved), cert-manager (DNS-01 wildcard issued, HTTPS on the
+source-IP preserved), **cert-manager** (DNS-01 wildcard issued, HTTPS on the
 Gateway, `infrastructure-config` tier) and **ceph-csi** (all three StorageClasses
 provisioning against the existing Proxmox Ceph; worklog 2026-09-07).
-**ESO is live** (1Password SDK provider, three vaults, ADR-0038; worklog
+**ESO** is live (1Password SDK provider, three vaults, ADR-0038; worklog
 2026-10-05). **Next:** Postgres + Redis → LiteLLM → … The controller and
 stores are in `gitops/`.
 This directory's part is in `bootstrap-cluster.yml`. It seeds the platform
@@ -61,8 +60,8 @@ adding to two pfSense aliases, or its certificates stay pending
 |---|---|---|
 | `build-template.yml` | Flatcar proxmoxve image → import → template (vmid 9000). ⚠ Guarded on `qm status` failing, so it **runs green and silently skips** whenever the template exists; a successful run is not evidence of a fresh template (ADR-0030). | 1Password |
 | `provision-nodes.yml` | per node: render Butane → `butane --strict` → upload `.ign` (SSH) → clone + pin MACs + disk + `cicustom` (API) → boot → wait for SSH → detach `cicustom` then delete the `.ign` (ADR-0025) | 1Password |
-| `bootstrap-cluster.yml` | per cluster: wait for `/readyz`, fetch + rewrite the kubeconfig to `.kube/<cluster>.config`, seed `cluster-topology`, the platform Secrets (Cloudflare token, cephx keys, from `homelab-platform-<cluster>`) and ESO's token (grant asserted first), server-side-apply the vendored CRDs, `helm` the tigera-operator from `gitops/infrastructure/calico/values.yaml`, apply the BGP CRs + endpoint ConfigMap via `flux build kustomization --strict-substitute`, wait Ready | 1Password, `helm` |
-| `flux-bootstrap.yml` | helm-install the flux-operator (`flux_operator_version`), apply ONE sync-less `FluxInstance` with the `StrictPostBuildSubstitutions` patch, assert the gate landed, seed `gitops/deployment/<cluster>/{source,sync}.yaml`, wait for `flux-system`/`crds`/`infrastructure`/`apps` Ready | the previous play's kubeconfig + Secret; **no credentials** |
+| `bootstrap-cluster.yml` | per cluster: wait for `/readyz`, fetch + rewrite the kubeconfig to `.kube/<cluster>.config`, seed `cluster-topology`, the platform Secrets (Cloudflare token, cephx keys, from `homelab-platform-<cluster>`) and ESO's token (grant asserted first), server-side-apply the vendored CRDs, `helm` the tigera-operator from `gitops/infrastructure/calico/values.yaml`, apply the BGP CRs + endpoint ConfigMap with their `${var}`s replaced from the same values as `cluster-topology`, wait Ready | 1Password, `helm` |
+| `flux-bootstrap.yml` | helm-install the flux-operator (`flux_operator_version`), apply ONE sync-less `FluxInstance` with the `StrictPostBuildSubstitutions` patch, assert the gate landed, seed `gitops/deployment/<cluster>/{source,sync}.yaml`, wait for `flux-system` and all four tiers Ready | the previous play's kubeconfig + Secret; **no credentials** |
 | `render-frr-config.yml` | pfSense/FRR raw config + firewall-alias members → `.frr/` (git-ignored), from the node map; asserts index/ASN/LB-range collisions **and its asserts are verified to fire** | 1Password |
 
 Every play that reads a `{{ secrets.* }}` value includes
@@ -75,8 +74,7 @@ hostname/`node_number` uniqueness.
 **The dual-applied set is deliberately small** (ADR-0016): Calico's values, its
 vendored CRDs (Calico's only — Gateway API and ceph-csi are Flux-only), the
 BGP CRs, the endpoint ConfigMap, and the Flux root. Everything after Flux
-exists is Flux-only. `flux build` is the
-tool when priming a substituted manifest, never the default posture.
+exists is Flux-only.
 
 ## Node map and derivation
 

@@ -264,17 +264,17 @@ router bgp 64512
  address-family ipv4 unicast
   neighbor testnode activate
   ! RFC 8212 is satisfied by HAVING policy — see below.
-  neighbor testnode prefix-list HOMELAB-IN in
-  neighbor testnode prefix-list HOMELAB-OUT out
+  neighbor testnode prefix-list TESTNODE-IN in
+  neighbor testnode prefix-list TESTNODE-OUT out
   maximum-paths 8
  exit-address-family
 !
 ! Inbound: accept ONLY this cluster's LoadBalancer range.
-ip prefix-list HOMELAB-IN seq 10 permit ${lb_range} le 32
-ip prefix-list HOMELAB-IN seq 20 deny any
+ip prefix-list TESTNODE-IN seq 10 permit ${lb_range} le 32
+ip prefix-list TESTNODE-IN seq 20 deny any
 !
 ! Outbound: advertise nothing to the cluster.
-ip prefix-list HOMELAB-OUT seq 10 deny any
+ip prefix-list TESTNODE-OUT seq 10 deny any
 !
 ```
 
@@ -340,8 +340,8 @@ statically from Ignition (repo rule: no DHCP in cluster networking), so they
 need to learn nothing from pfSense. This also means the LAN table can never leak
 into the cluster.
 
-**`maximum-paths 8`** — ECMP across nodes advertising the same LB prefix. Inert
-at one node, and the sole reason raw config is required at all. See §10 for what
+**`maximum-paths 8`** — ECMP across nodes advertising the same LB prefix. It
+does nothing for a single-node cluster, and is the sole reason raw config is required at all. See §10 for what
 it does and doesn't buy. A healthy cluster shows **one path per node** in
 `vtysh -c 'show ip route bgp'`. Several `(dup)` paths through the same node mean
 nodes are re-advertising each other's routes, which
@@ -756,7 +756,7 @@ healthy.
 
 ## 10. Design notes — what this config chose, and why
 
-Mostly inert at one node; determines the shape of the second.
+Mostly irrelevant to a single-node cluster; it matters for `nc-prod`.
 
 ### ECMP decides the node, not the pod
 

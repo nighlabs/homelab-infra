@@ -8,7 +8,8 @@ lives in `gitops/`; this runbook is only the storage cluster.
 
 The decisions this runbook implements, with the alternatives rejected:
 
-- reuse the Proxmox Ceph, never a second Ceph in-cluster; two StorageClasses;
+- reuse the Proxmox Ceph, never a second Ceph in-cluster; RBD and CephFS
+  StorageClasses;
   a dedicated pool and a restricted client —
   [ADR-0006](decisions/0006-ceph-csi-external-proxmox-ceph.md)
 - the second vNIC on the Ceph public VLAN, tagged, jumbo, no default route —

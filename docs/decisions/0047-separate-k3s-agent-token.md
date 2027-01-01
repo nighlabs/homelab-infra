@@ -1,7 +1,7 @@
 # ADR-0047: Workers join with a separate k3s agent token; the server token stays on servers
 
 - **Date:** 2027-01-01
-- **Status:** Accepted — not yet applied to a cluster
+- **Status:** Accepted, verified on `nc-prod` (rebuilt 2027-01-01, `../worklog.md`)
 - **Supersedes / related:** extends [ADR-0026](0026-per-cluster-derivation-from-index.md) (per-cluster tokens)
 
 ## Context
@@ -29,12 +29,12 @@ was therefore enough to take over the cluster.
 ## Consequences
 
 - Ignition applies only on first boot, so an existing cluster gets this by being
-  rebuilt. `nc-prod` must be rebuilt, control plane included.
+  rebuilt, control plane included.
 - Before the first worker is added to a running single-node cluster, its server
   needs `agent-token` as well.
 - This does not make workers harmless. Root on a worker can still read the service
   account tokens of pods running there, and the control plane's taint keeps most
-  pods, controllers included, on workers.
+  pods on workers, Flux's controllers and the tigera-operator included.
 
 ## Evidence
 
@@ -43,3 +43,5 @@ was therefore enough to take over the cluster.
 - k3s `v1.36.8+k3s1` source: a joined agent authenticates with its kubelet client
   certificate and falls back to the token (`pkg/agent/config/config.go`); an empty
   token is a parse error (`pkg/clientaccess/token.go`).
+- On `nc-prod`, all three workers joined with the agent token, and the server token is
+  in no worker's config.
