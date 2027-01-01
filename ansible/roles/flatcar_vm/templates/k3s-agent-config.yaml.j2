@@ -5,7 +5,9 @@
 
 # The cluster's first server node, on its DMZ address.
 server: https://{{ k3s_server_ip }}:6443
-token: {{ k3s_token }}
+# The AGENT token, never the server token: it can join workers but not servers.
+# The server token is effectively cluster-admin (ADR-0047).
+token: {{ k3s_agent_token }}
 
 # Pin node identity to the DMZ NIC (eth0), never the Ceph NIC (eth1).
 node-ip: {{ eth0_ip }}

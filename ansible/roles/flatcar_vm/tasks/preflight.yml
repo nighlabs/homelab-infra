@@ -127,6 +127,37 @@
     quiet: true
   when: k3s_enabled
 
+# Workers join with a separate agent token (ADR-0047). Checked for the SERVER of a
+# cluster with workers too: it is provisioned first, and a server that booted
+# without `agent-token` would reject every worker.
+- name: "{{ hostname }} — assert its cluster has a k3s agent token if it has workers"
+  vars:
+    cluster_workers: >-
+      {{ nodes | dict2items | selectattr('value.cluster', 'equalto', node.cluster)
+         | selectattr('value.role', 'defined')
+         | selectattr('value.role', 'in', ['agent', 'worker']) | map(attribute='key') | list }}
+  ansible.builtin.assert:
+    that:
+      - cluster_workers | length == 0 or (k3s_agent_tokens[node.cluster] | default('') | string | length) > 0
+    fail_msg: >-
+      cluster '{{ node.cluster }}' has workers ({{ cluster_workers | join(', ') }}),
+      but there is no non-empty `k3s_agent_token_{{ node.cluster }}` secret in the
+      store. Workers join with it instead of the server token. Create it in the
+      homelab-infra vault (see ansible/SECRETS.md, "Clusters").
+    quiet: true
+  when: k3s_enabled
+
+- name: "{{ hostname }} — assert the agent token is not the server token"
+  ansible.builtin.assert:
+    that:
+      - (k3s_agent_tokens[node.cluster] | default('') | string) != (k3s_tokens[node.cluster] | string)
+    fail_msg: >-
+      `k3s_agent_token_{{ node.cluster }}` and `k3s_token_{{ node.cluster }}` hold
+      the same value, which would put the server token on every worker. Generate a
+      separate value for the agent token.
+    quiet: true
+  when: k3s_enabled
+
 # The token's absence is loud (above). A SAN secret's absence is NOT: the
 # `k3s_tls_sans_<cluster>` secret is optional, so a misnamed one (typo in the
 # cluster suffix) silently drops every extra API-server cert SAN from that
@@ -173,6 +204,7 @@
     eff_minor: "{{ cluster_cfg.k3s_minor | default(eff_version.split('.')[0:2] | join('.')) }}"
   ansible.builtin.set_fact:
     k3s_token: "{{ k3s_tokens[node.cluster] | default('') if k3s_enabled | bool else '' }}"
+    k3s_agent_token: "{{ k3s_agent_tokens[node.cluster] | default('') if k3s_enabled | bool else '' }}"
     k3s_tls_sans: "{{ k3s_tls_sans_by_cluster[node.cluster] | default([]) if k3s_enabled | bool else [] }}"
     k3s_version: "{{ eff_version if k3s_enabled | bool else '' }}"
     k3s_minor: "{{ eff_minor if k3s_enabled | bool else '' }}"

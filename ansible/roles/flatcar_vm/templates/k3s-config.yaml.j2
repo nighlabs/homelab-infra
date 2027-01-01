@@ -61,7 +61,12 @@ tls-san:
   - {{ san }}
 {% endfor %}
 
+# The server token stays on server nodes. Workers join with `agent-token`; if that
+# is unset, k3s accepts the server token from them instead (ADR-0047).
 token: {{ k3s_token }}
+{% if k3s_agent_token %}
+agent-token: {{ k3s_agent_token }}
+{% endif %}
 {% if k3s_taint %}
 node-taint:
   - "node-role.kubernetes.io/control-plane=true:NoSchedule"

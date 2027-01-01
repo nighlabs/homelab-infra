@@ -402,17 +402,22 @@ missing, so a first run is possible before they exist.
 `ceph_mons`, `ceph_fsid` and the pool/group names reach gitops/ as
 placeholders via `cluster-topology`.
 
-### Section: Clusters — one pair per cluster in `inventory/nodes.yml`
+### Section: Clusters — one set per cluster in `inventory/nodes.yml`
 
-Named `<prefix>_<cluster>`. With only `testnode` today that is one required field.
+Named `<prefix>_<cluster>`, shown here for `nc-prod`.
 
 | Field label | Type | Required? |
 |---|---|---|
-| **`k3s_token_testnode`** 🔑 | concealed | **yes** for any cluster with k3s nodes |
-| `k3s_tls_sans_testnode` | text | optional — omit the field entirely if no extra SANs |
+| **`k3s_token_nc-prod`** 🔑 | concealed | **yes** for any cluster with k3s nodes |
+| **`k3s_agent_token_nc-prod`** 🔑 | concealed | **yes** for any cluster with workers; must differ from `k3s_token_*` |
+| `k3s_tls_sans_nc-prod` | text | optional — omit the field entirely if no extra SANs |
 
-Adding a cluster `edge` means adding `k3s_token_edge`. Nothing in the repo
-changes; `vars.yml` assembles the map from the `clusters` keys.
+Adding a cluster `edge` means adding `k3s_token_edge`, plus `k3s_agent_token_edge`
+if it has workers. `vars.yml` assembles the maps from the `clusters` keys.
+
+Generate each token separately with `openssl rand -hex 32`. Workers hold only the
+agent token; the server token is effectively cluster-admin
+([ADR-0047](../docs/decisions/0047-separate-k3s-agent-token.md)).
 
 ⚠ **Omit an optional field rather than leaving it empty.** The load task drops
 empty values so that absent and empty read the same, because `k3s_tls_sans_*` is

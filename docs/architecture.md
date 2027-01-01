@@ -238,14 +238,17 @@ secrets-encryption: true        # aescbc at rest, on from boot 1
 node-ip: <eth0/DMZ ip>          # never the Ceph NIC
 advertise-address: <eth0/DMZ ip>
 tls-san: [<eth0 ip>, <hostname>, <per-cluster extras>]
-token: <per-cluster join token, from 1Password>
+token: <per-cluster server token, from 1Password>
+agent-token: <per-cluster agent token>   # what workers join with
 # node-taint: control-plane=true:NoSchedule   (control-plane role only)
 ```
 
 **CoreDNS** and **metrics-server** stay. There is **no kube-proxy** — Calico's
 eBPF dataplane replaces it ([ADR-0024](decisions/0024-calico-ebpf-dataplane-no-kube-proxy.md)).
-Workers get only the server URL, the token and their `node-ip`
-(`k3s-agent-config.yaml.j2`), and run `k3s-agent.service`.
+Workers get only the server URL, the agent token and their `node-ip`
+(`k3s-agent-config.yaml.j2`), and run `k3s-agent.service`. The agent token can't
+join a server; the server token, effectively cluster-admin, never leaves the
+control plane ([ADR-0047](decisions/0047-separate-k3s-agent-token.md)).
 
 The k3s datastore, embedded containerd and image cache live on a separate
 **data disk mounted at `/var/lib/rancher`** — k3s's *default* data-dir root, so

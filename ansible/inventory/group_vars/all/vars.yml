@@ -210,6 +210,19 @@ k3s_tokens: >-
   {%- endfor -%}
   {{ out }}
 
+# Agent tokens: what WORKERS join with, so that the server token above never
+# reaches one (ADR-0047). Same shape, from `k3s_agent_token_<cluster>`, and the
+# same omit-don't-raise rule. Required only for a cluster that has workers; the
+# preflight enforces that, and that it differs from the server token.
+k3s_agent_tokens: >-
+  {%- set out = {} -%}
+  {%- for name in clusters -%}
+  {%- if ('k3s_agent_token_' ~ name) in secrets -%}
+  {%- set _ = out.update({name: secrets['k3s_agent_token_' ~ name]}) -%}
+  {%- endif -%}
+  {%- endfor -%}
+  {{ out }}
+
 # Extra API-server cert SANs beyond the node IP + hostname the config always
 # includes — also keyed by cluster name, and per-cluster by nature: a stable API
 # DNS name or VIP belongs to exactly one cluster, so a fleet-wide list would put

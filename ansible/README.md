@@ -515,7 +515,8 @@ which must not be newer than what Flux then applies.
 
 **Outside the repo**
 
-4. 1Password: `k3s_token_<cluster>`, the two per-cluster vaults and their items,
+4. 1Password: `k3s_token_<cluster>`, `k3s_agent_token_<cluster>` if it has
+   workers, the two per-cluster vaults and their items,
    and an ESO service account granted exactly those two vaults (`SECRETS.md`).
 5. A DNS zone, and a Cloudflare token scoped to it.
 6. pfSense: paste the regenerated FRR config and update the node alias.
