@@ -77,6 +77,7 @@ Rules:
 | [0045](0045-floating-vms-with-a-preferred-home-host.md) | 2026-12-31 | Kubernetes VMs float between Proxmox hosts through Proxmox HA, each with a preferred home | Accepted — used by every node; maintenance-mode move untested; extends 0004 |
 | [0046](0046-k8s-cephx-keys-stay-on-aes-until-kernel-support.md) | 2026-12-31 | Kubernetes cephx keys stay on the `aes` cipher until node kernels support `aes256k` (6.18.66+) | Accepted; extends 0006, 0044 |
 | [0047](0047-separate-k3s-agent-token.md) | 2027-01-01 | Workers join with a separate k3s agent token; the server token stays on servers | Accepted, verified on `nc-prod`; extends 0026 |
+| [0048](0048-privileged-controllers-on-the-control-plane.md) | 2027-01-01 | Controllers that can take over the cluster stay off the workers | Accepted — not yet applied; extends 0047 |
 
 ### Open questions without a record yet
 

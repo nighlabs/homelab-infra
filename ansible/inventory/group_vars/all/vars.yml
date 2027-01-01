@@ -413,6 +413,16 @@ flux_components:
 # memory limit on kustomize-controller AND helm-controller.
 flux_cluster_size: "small"
 
+# Where the operator and all four controllers run: the control plane (ADR-0048).
+# Three of them are cluster-admin, so root on a worker must not find their tokens.
+# The selector also matches an all-in-one node, which k3s labels the same way.
+flux_node_selector:
+  node-role.kubernetes.io/control-plane: "true"
+flux_tolerations:
+  - key: node-role.kubernetes.io/control-plane
+    operator: Exists
+    effect: NoSchedule
+
 # ⚠ There is deliberately NO `spec.storage` on the FluxInstance. That field asks
 # for a PersistentVolumeClaim for source-controller's artifact cache, and there
 # is no StorageClass in this cluster yet — ceph-csi is four steps further down

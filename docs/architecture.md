@@ -208,7 +208,7 @@ RAM suggests — disk fills faster than memory here.
   host (`pve_host`) otherwise
   ([ADR-0045](decisions/0045-floating-vms-with-a-preferred-home-host.md)).
 - **Node layout:** `nc-prod` has 1 dedicated control-plane node (small, 2 vCPU /
-  4 GB, **tainted** so no workloads land on it) + 3 workers sized for the
+  6 GB, **tainted** so only privileged controllers run on it) + 3 workers sized for the
   workload set (RAM-heavy for Qdrant/Postgres), each with a different home host.
   `testnode` is a single untainted `all-in-one` node that gets every change first.
   Node roles, sizes and identity come from `ansible/inventory/nodes.yml`.
@@ -462,6 +462,10 @@ about *who reads it, when*:
   ```
   The artifact root is `gitops/` itself, so paths inside are artifact-relative
   (`./infrastructure`, not `./gitops/infrastructure`).
+- **Controllers that can take over the cluster run on the control plane**, not on
+  workers: Flux, tigera-operator, cert-manager, External Secrets, the NGINX Gateway
+  Fabric controller and the ceph-csi operator
+  ([ADR-0048](decisions/0048-privileged-controllers-on-the-control-plane.md)).
 - **"Ansible primes, Flux adopts."** Flux's own pods need a CNI, but the CNI is
   Flux-managed — so Ansible installs Calico once from the *same committed
   definition* (one `values.yaml`, one vendored CRD file, the same BGP

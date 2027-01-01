@@ -101,9 +101,11 @@
     chart_version: "{{ flux_operator_version }}"
     release_namespace: "{{ flux_namespace }}"
     create_namespace: true
-    # No values overrides on purpose: every knob that matters lives in the
-    # FluxInstance below, so the chart runs stock and there is no second place
-    # to look for Flux's configuration.
+    # Placement only. Every other knob lives in the FluxInstance below, so there
+    # is no second place to look for Flux's configuration.
+    values:
+      nodeSelector: "{{ flux_node_selector }}"
+      tolerations: "{{ flux_tolerations }}"
     kubeconfig: "{{ kubeconfig_local }}"
     binary_path: "{{ helm_binary | default(omit) }}"
     wait: true
@@ -227,6 +229,20 @@
                 - op: add
                   path: /spec/template/spec/containers/0/args/-
                   value: --feature-gates=StrictPostBuildSubstitutions={{ flux_strict_substitutions | bool | lower }}
+            # Every controller on the control plane (ADR-0048). A merge patch, so
+            # the distribution's own `kubernetes.io/os` selector survives.
+            - target:
+                kind: Deployment
+              patch: |
+                apiVersion: apps/v1
+                kind: Deployment
+                metadata:
+                  name: all
+                spec:
+                  template:
+                    spec:
+                      nodeSelector: {{ flux_node_selector | to_json }}
+                      tolerations: {{ flux_tolerations | to_json }}
 
 # Applied UNCONDITIONALLY on every run. Unlike the old two-phase design, there is
 # no `spec.sync` for `apply: true` to strip, so the `when: not exists` guard that

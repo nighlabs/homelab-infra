@@ -1,0 +1,42 @@
+# Privileged controllers are kept off the workers by the control-plane node label
+# (ADR-0048). Kubernetes already stops a kubelet changing that label, but Calico's
+# node pods may patch `nodes/status`, and a status patch can change labels too. So
+# root on a worker could label its own node and attract those controllers.
+# k3s sets the label itself and is not a service account.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: control-plane-label-guard
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [nodes, nodes/status]
+  matchConditions:
+    - name: service-accounts-only
+      expression: request.userInfo.username.startsWith('system:serviceaccount:')
+  variables:
+    - name: before
+      expression: >-
+        oldObject != null && has(oldObject.metadata.labels) &&
+        'node-role.kubernetes.io/control-plane' in oldObject.metadata.labels
+        ? oldObject.metadata.labels['node-role.kubernetes.io/control-plane'] : 'absent'
+    - name: after
+      expression: >-
+        has(object.metadata.labels) &&
+        'node-role.kubernetes.io/control-plane' in object.metadata.labels
+        ? object.metadata.labels['node-role.kubernetes.io/control-plane'] : 'absent'
+  validations:
+    - expression: variables.before == variables.after
+      message: Service accounts may not change the control-plane node label.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: control-plane-label-guard
+spec:
+  policyName: control-plane-label-guard
+  validationActions: [Deny]

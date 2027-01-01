@@ -19,6 +19,15 @@ spec:
     remediation:
       retries: 3
   values:
+    # On the control plane, not a worker: it can create a token for any service
+    # account (ADR-0048).
+    global:
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: "true"
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
     # ⚠ The chart installs its own CRDs, even though secretstores and
     # clustersecretstores are ~374 KB each — over the 262144-byte limit that
     # put Calico's, Gateway API's and ceph-csi's CRDs in ../../crds. That limit

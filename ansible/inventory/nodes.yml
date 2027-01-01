@@ -96,11 +96,11 @@ clusters:
     nodes:
       nc-prod-c1:
         node_number: 60
-        role: control-plane      # tainted: no workloads
+        role: control-plane      # tainted: only the controllers in ADR-0048
         ha: true
         pve_host: phoenix-1
         cores: 2
-        memory_mb: 4096
+        memory_mb: 6144
         data_disk_gb: 40
       nc-prod-w1:
         node_number: 61

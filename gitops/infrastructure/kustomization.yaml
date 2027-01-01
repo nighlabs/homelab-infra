@@ -4,6 +4,8 @@ kind: Kustomization
 # (docs/architecture.md §7): calico (CNI) first; then cert-manager,
 # ceph-csi-operator, ESO, ... (no MetalLB — Calico BGP owns LB, ADR-0018).
 resources:
+  # Stops service accounts moving the control-plane label to a worker (ADR-0048).
+  - control-plane-label-guard
   # Installs Calico (operator chart + shared values).
   - calico
   # Configures it: BGP CRs and the LoadBalancer IPAM pool. Separate directory because ../calico/ applies a `namespace:`
