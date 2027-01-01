@@ -13,6 +13,39 @@ and private-range ASNs are fine.
 
 ---
 
+## 2027-01-01 — takeover-capable controllers moved off the workers
+
+**Related:** [ADR-0048](decisions/0048-privileged-controllers-on-the-control-plane.md)
+
+The plan was to move Flux to the control plane. Checking every controller's permissions
+first showed that wasn't enough: the ceph-csi node plugins, on every worker, could
+create a token for any service account, including Flux's. A dry run then showed that
+Calico's token could relabel a worker as a control-plane node. Both are closed, and
+both clusters were destroyed and rebuilt again.
+
+**Build:** 11 minutes each, overlapping, with no failures. `nc-prod-c1` now has 6 GB.
+
+| Check | testnode | nc-prod |
+|---|---|---|
+| Flux tiers Ready, artifact signature verified | yes (`latest`) | yes (`stable`) |
+| Moved controllers | single node | all on c1; nginx pods on two workers |
+| Wildcard certificate, platform secrets | issued, synced | issued, synced |
+| `ceph-rbd` and `cephfs`, 20 MB written then read by a second pod | intact | intact, across two workers |
+| HTTPS through the Gateway; BGP sessions per node | valid chain; 1 | valid chain; 4 |
+| Calico's token changing the control-plane label (dry run) | denied | denied |
+| Calico's token setting a node annotation (dry run) | allowed | allowed |
+
+**Service accounts left on `nc-prod`'s workers:** none can create pods, workloads, tokens
+or role bindings in `flux-system`, or read Secrets there. The ceph-csi driver pods can read
+Secrets in `ceph-csi` only.
+
+**Memory:** c1 uses about 3.0 GB with everything running and no apps installed.
+
+**Lesson:** `kubectl auth can-i create serviceaccounts/token` asks about an account
+*named* `token` and answers "no". Use `--subresource=token`.
+
+**Not tested:** losing the control plane or a Proxmox host, and `ceph-rbd-retain`.
+
 ## 2027-01-01 — both clusters rebuilt; workers join with their own token
 
 **Related:** [ADR-0047](decisions/0047-separate-k3s-agent-token.md)

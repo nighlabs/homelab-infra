@@ -1,7 +1,7 @@
 # ADR-0048: Controllers that can take over the cluster stay off the workers
 
 - **Date:** 2027-01-01
-- **Status:** Accepted — not yet applied
+- **Status:** Accepted, verified on both clusters (rebuilt 2027-01-01, `../worklog.md`)
 - **Supersedes / related:** extends [ADR-0047](0047-separate-k3s-agent-token.md)
 
 ## Context
