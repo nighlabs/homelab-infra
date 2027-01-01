@@ -70,7 +70,7 @@ apps/                     # workloads only (none yet)
   mechanism `flux bootstrap` uses with `gotk-sync.yaml`. Move them elsewhere
   and nothing heals the root. ⚠ Two sharp edges: a signed artifact that drops
   `verify` disables its own verification (not a hole — it must still be signed
-  by our identity — but review `source.yaml` like a CI secret); and a bad
+  by `gitops-artifact.yml` on `main` — but review `source.yaml` like a CI secret); and a bad
   committed root is self-inflicted lockout, recovered by re-running
   `flux-bootstrap.yml` (which is why that play stays idempotent).
 - **The directory name IS the cluster key** from `ansible/inventory/nodes.yml`
