@@ -91,7 +91,8 @@ Everything host-shaped derives from `node_number` (DMZ IP, Ceph IP, both MACs,
 vmid) and everything cluster-shaped from `index` (ASN = `bgp_asn_base + index`,
 LB range = `<lb_range_base>.<index>.0/24`). Per-cluster overrides:
 `k3s_version` (`k3s_minor` is derived; preflight asserts minor ⊂ version);
-per-cluster 1Password fields `k3s_token_<cluster>` / `k3s_tls_sans_<cluster>`.
+per-cluster 1Password fields `k3s_token_<cluster>` / `k3s_agent_token_<cluster>` /
+`k3s_tls_sans_<cluster>`.
 `calico_version` is deliberately **fleet-wide** — it's dual-owned with `gitops/`
 (ADR-0019).
 
@@ -302,7 +303,9 @@ Each of these produced a *silent-wrong* result, not a loud failure.
 - Keep `cluster-cidr` / `service-cidr` pinned explicitly in every node's config;
   `bootstrap-cluster.yml` asserts Calico's IPPool equals `k3s_cluster_cidr`.
 - Server-only k3s flags do not go on agent/worker join configs — workers get
-  only the server URL + token.
+  only the server URL + the **agent** token, never the server token (ADR-0047).
+  ⚠ Before adding the first worker to a running cluster, its server needs
+  `agent-token` too, and Ignition only applies it on a re-provision.
 - `eth0` (DMZ) and `eth1` (Ceph public) are the only two networks a node
   touches. `eth1` is **tagged**, has **no `Gateway=`**, and has MTU `8996` set
   explicitly at both the Proxmox NIC and the networkd unit.

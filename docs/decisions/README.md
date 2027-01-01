@@ -76,6 +76,7 @@ Rules:
 | [0044](0044-per-cluster-ceph-pool-group-and-users.md) | 2026-12-30 | Each cluster gets its own Ceph pool, subvolumegroup and cephx users; a `Retain` RBD class | Accepted, verified on `testnode`; extends 0006 |
 | [0045](0045-floating-vms-with-a-preferred-home-host.md) | 2026-12-31 | Kubernetes VMs float between Proxmox hosts through Proxmox HA, each with a preferred home | Accepted — not yet used by any VM; extends 0004 |
 | [0046](0046-k8s-cephx-keys-stay-on-aes-until-kernel-support.md) | 2026-12-31 | Kubernetes cephx keys stay on the `aes` cipher until node kernels support `aes256k` (6.18.66+) | Accepted; extends 0006, 0044 |
+| [0047](0047-separate-k3s-agent-token.md) | 2027-01-01 | Workers join with a separate k3s agent token; the server token stays on servers | Accepted — not yet applied to a cluster; extends 0026 |
 
 ### Open questions without a record yet
 
