@@ -15,7 +15,9 @@ the way it is: `../docs/decisions/` (ADR-NNNN). What's been verified when:
   (`.github/workflows/gitops-artifact.yml` →
   `oci://ghcr.io/nighlabs/homelab-infra/gitops`). Flux reconciles from an
   `OCIRepository` whose `spec.verify` + `matchOIDCIdentity` refuse anything not
-  signed by this repo's workflow identity (ADR-0028). **Pushing to `main` does
+  signed by `gitops-artifact.yml` running on `main` (ADR-0028). Renaming that
+  workflow or the branch breaks verification on every cluster; see the note in
+  `source.yaml` first. **Pushing to `main` does
   not reach the cluster on its own** — merge → CI signs → Flux pulls.
 - **The artifact root is `gitops/` itself.** Every path Flux is given is
   artifact-relative: `./deployment/testnode`, `./crds`, `./infrastructure`,

@@ -73,7 +73,7 @@ jobs:
         run: |
           set -euo pipefail
           cosign verify "${OCI_REPO}@${{ steps.src.outputs.digest }}" \
-            --certificate-identity-regexp="^https://github.com/${GITHUB_REPOSITORY}/" \
+            --certificate-identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/gitops-artifact.yml@refs/heads/main" \
             --certificate-oidc-issuer=https://token.actions.githubusercontent.com > /dev/null
 
       - name: Point stable at it

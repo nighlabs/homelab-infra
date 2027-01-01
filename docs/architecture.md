@@ -442,7 +442,8 @@ about *who reads it, when*:
   (`.github/workflows/gitops-artifact.yml`) builds `gitops/` into
   `oci://ghcr.io/nighlabs/homelab-infra/gitops` and signs it keyless via the
   GitHub Actions OIDC identity. An `OCIRepository` with `spec.verify` +
-  `matchOIDCIdentity` refuses unsigned or forged artifacts. **Pushing to `main`
+  `matchOIDCIdentity` refuses anything not signed by that workflow running on
+  `main`. **Pushing to `main`
   reaches the cluster only after CI has signed it.** `testnode` follows the tag
   `latest`; `nc-prod` follows `stable`, which moves only when someone runs the
   `gitops-promote` workflow

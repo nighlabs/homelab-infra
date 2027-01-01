@@ -45,6 +45,9 @@ env:
 
 jobs:
   publish:
+    # Clusters only trust signatures made on main, so a run from another branch
+    # would move `latest` to an artifact they refuse.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       # Actions are SHA-pinned, not tag-pinned. A floating tag in the very
@@ -142,7 +145,7 @@ jobs:
             echo "Verify locally:"
             echo '```sh'
             echo "cosign verify ${OCI_REPO}@${{ steps.push.outputs.digest }} \\"
-            echo "  --certificate-identity-regexp='^https://github.com/${GITHUB_REPOSITORY}/' \\"
+            echo "  --certificate-identity=https://github.com/${GITHUB_REPOSITORY}/.github/workflows/gitops-artifact.yml@refs/heads/main \\"
             echo "  --certificate-oidc-issuer=https://token.actions.githubusercontent.com"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
