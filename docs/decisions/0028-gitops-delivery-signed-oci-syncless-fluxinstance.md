@@ -1,7 +1,7 @@
 # ADR-0028: Flux consumes a keyless-cosign-signed OCI artifact via an `OCIRepository` with `spec.verify`; the FluxInstance is sync-less; Ansible seeds the OCIRepository + root Kustomization, committed inside the path they reconcile
 
 - **Date:** 2026-08-29 (decided; CI workflow live) · 2026-08-30 (merged, verified live on a from-scratch `site.yml` run)
-- **Status:** Accepted
+- **Status:** Accepted. The accepted signer was narrowed on 2027-01-01 from any workflow in this repo to `gitops-artifact.yml` on `main` ([worklog](../worklog.md)); the `cosign verify` command under Evidence predates that
 - **Supersedes / related:** [ADR-0008](0008-flux-via-flux-operator.md) (Flux via the operator — still true; the operator's *sync shortcut* is what's declined), [ADR-0016](0016-calico-ansible-primes-flux-adopts.md) (the same primes/adopts handoff, applied to Flux's own root), [ADR-0021](0021-topology-blinding-postbuild-substitution.md) (the strict gate is applied through the FluxInstance), [ADR-0020](0020-crd-tier-vendored-server-side-apply.md) (the artifact could carry the CRDs). Code: `.github/workflows/gitops-artifact.yml`, `gitops/deployment/homelab/source.yaml` + `sync.yaml` + `kustomization.yaml`, `ansible/playbooks/flux-bootstrap.yml`, `ansible/playbooks/tasks/flux-bootstrap-cluster.yml`.
 
 ## Context

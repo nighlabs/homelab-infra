@@ -13,6 +13,36 @@ and private-range ASNs are fine.
 
 ---
 
+## 2027-01-01 — only `gitops-artifact.yml` on `main` can sign for the clusters
+
+**Related:** [ADR-0028](decisions/0028-gitops-delivery-signed-oci-syncless-fluxinstance.md) · #56
+
+Outside reviews of the repo pointed out that Flux and `gitops-promote` accepted a
+signature from any workflow on any branch here, so anyone able to push a branch could
+sign an artifact the clusters would apply. Both now require `gitops-artifact.yml` on
+`main`, and that workflow skips other branches.
+
+**Before merging:** the artifact then on `latest` and `stable` passed `cosign verify`
+with the new identity, and a different workflow name failed. The regex rejected other
+branches, other workflows and tags.
+
+**Rollout:** testnode first, then `gitops-promote` moved `stable` to the same digest
+(`sha256:6baaa427…`).
+
+| Check | testnode | nc-prod |
+|---|---|---|
+| New identity in the live `OCIRepository` | yes | yes |
+| `SourceVerified=True` under it | yes (`latest`) | yes (`stable`) |
+| Flux tiers Ready on the new digest | 5 of 5 | 5 of 5 |
+
+**Not tested:** a wrongly signed artifact being refused by live Flux.
+
+**Still possible:** someone able to push a branch can move `latest` or `stable` from
+their own workflow. They can roll a cluster back to an older signed artifact or stall
+its updates, but not get their own content applied.
+
+---
+
 ## 2027-01-01 — takeover-capable controllers moved off the workers
 
 **Related:** [ADR-0048](decisions/0048-privileged-controllers-on-the-control-plane.md)

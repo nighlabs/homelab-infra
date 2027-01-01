@@ -443,9 +443,8 @@ about *who reads it, when*:
   `oci://ghcr.io/nighlabs/homelab-infra/gitops` and signs it keyless via the
   GitHub Actions OIDC identity. An `OCIRepository` with `spec.verify` +
   `matchOIDCIdentity` refuses anything not signed by that workflow running on
-  `main`. **Pushing to `main`
-  reaches the cluster only after CI has signed it.** `testnode` follows the tag
-  `latest`; `nc-prod` follows `stable`, which moves only when someone runs the
+  `main`. **Pushing to `main` reaches the cluster only after CI has signed it.**
+  `testnode` follows the tag `latest`; `nc-prod` follows `stable`, which moves only when someone runs the
   `gitops-promote` workflow
   ([ADR-0041](decisions/0041-renovate-for-pins-dependabot-for-python.md)).
 - **The `FluxInstance` is sync-less** (`spec.sync` can't express `verify`).
