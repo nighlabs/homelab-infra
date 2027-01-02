@@ -36,3 +36,5 @@ resources:
   - external-secrets
   # Reboots nodes for OS updates and k3s patches, drained and one at a time (ADR-0030).
   - kured
+  # Sets k3s's CoreDNS to two copies; k3s still owns the rest of it.
+  - coredns

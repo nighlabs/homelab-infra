@@ -1,0 +1,6 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# CoreDNS itself is installed and upgraded by k3s. Only its replica count is here.
+# An all-in-one cluster sets this back to 1 in ../../deployment/<cluster>/infrastructure.yaml.
+resources:
+  - replicas.yaml

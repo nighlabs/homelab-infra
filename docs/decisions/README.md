@@ -59,7 +59,7 @@ Rules:
 | [0027](0027-control-node-secrets-bws-runtime.md) | 2026-08-17 | Ansible reads BWS at run time; `vault.yml` retired; secret zero in the macOS Keychain | **Superseded by 0034** |
 | [0028](0028-gitops-delivery-signed-oci-syncless-fluxinstance.md) | 2026-08-29 | Flux consumes a cosign-signed OCI artifact; sync-less FluxInstance; self-managed root | Accepted, verified |
 | [0029](0029-drop-helm-for-calico.md) | 2026-08-02 | Install the tigera operator from manifests instead of the Helm chart | **Proposed** |
-| [0030](0030-flatcar-os-update-policy.md) | 2026-08-02 | kured reboots the nodes, for OS updates and k3s patches | Accepted; not yet rolled out |
+| [0030](0030-flatcar-os-update-policy.md) | 2026-08-02 | kured reboots the nodes, for OS updates and k3s patches | Accepted, rolled out on both clusters |
 | [0031](0031-ceph-csi-operator-vendored-manifests-not-helm.md) | 2026-09-06 | ceph-csi-operator from vendored manifests, not its Helm chart (two CRD templates ~2× the client-side apply limit, no toggle) | Accepted, verified — its size premise is **corrected by 0039**, so the chart route is open again |
 | [0032](0032-secrets-store-1password-migration.md) | 2026-09-12 | Whether to replace Bitwarden Secrets Manager with 1Password (ESO 1Password SDK provider, no in-cluster secrets server) | **Answered by 0034** — retained as the investigation |
 | [0033](0033-secrets-fact-broker.md) | 2026-09-12 | `vars.yml` brokers secret *values*; name-space questions get a `secret_names` fact; the fact is `secrets`, not a vendor name | Accepted, verified |

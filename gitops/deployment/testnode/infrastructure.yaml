@@ -48,6 +48,15 @@ spec:
         - op: replace
           path: /spec/values/nginx/replicas
           value: 1
+    # One CoreDNS: k3s puts each copy on its own node, so a second never starts.
+    - target:
+        kind: Deployment
+        name: coredns
+        namespace: kube-system
+      patch: |
+        - op: replace
+          path: /spec/replicas
+          value: 1
     # Any night, so updates run here before nc-prod's Sunday. No drain: an
     # all-in-one node has nowhere to move pods, and Calico's disruption budget
     # would block it. kured has no switch for that, so select a label no pod has.
@@ -61,6 +70,13 @@ spec:
         - op: add
           path: /spec/values/configuration/drainPodSelector
           value: kured-drain=never
+        # No other node to send traffic to, so this would only lengthen the outage.
+        - op: replace
+          path: /spec/values/configuration/preRebootNodeLabels
+          value: []
+        - op: replace
+          path: /spec/values/configuration/postRebootNodeLabels
+          value: []
   postBuild:
     substituteFrom:
       - kind: Secret

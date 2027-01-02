@@ -1,0 +1,14 @@
+# Two copies, so DNS survives a node reboot (ADR-0030). k3s's manifest leaves
+# `replicas` unset for this purpose, and already forces the copies onto different
+# nodes. ⚠ Partial on purpose: add no other field, or Flux and k3s fight over it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: coredns
+  namespace: kube-system
+  annotations:
+    # Merge into k3s's object, and never delete it if this file goes away.
+    kustomize.toolkit.fluxcd.io/ssa: Merge
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  replicas: 2
