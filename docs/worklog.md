@@ -38,7 +38,10 @@ patching the live DaemonSet, then put back.
 - **kured is slow to start by design.** It waits up to 90 s, then up to 1.5 times `period`,
   before its first check: 9 minutes at most with our settings.
 - **CoreDNS had one copy, on the control plane.** It now gets two, on separate nodes, except
-  on an all-in-one cluster. k3s leaves the count unset, so Flux owns only that field.
+  on an all-in-one cluster. k3s leaves the count unset, so Flux can set it.
+- **Lesson: dry-run with `flux diff`, not `kubectl`.** #67 passed a kubectl server-side dry run
+  and then failed on testnode, which blocked its `infrastructure` tier until the next fix. Flux
+  fills a partial Deployment's missing fields with blanks, so the selector has to be included.
 
 ---
 

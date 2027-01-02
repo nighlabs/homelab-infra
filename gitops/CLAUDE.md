@@ -68,6 +68,9 @@ apps/                     # workloads only (none yet)
   base/<app>/               #   each app, defined once; runs only where a list names it
 ```
 
+- **Before merging a change to a tier, run `flux diff`** against each cluster. A kubectl dry
+  run can pass where Flux fails, and one bad object blocks its whole tier:
+  `flux diff kustomization infrastructure --kubeconfig <file> --path gitops/infrastructure --kustomization-file gitops/deployment/<cluster>/infrastructure.yaml`
 - **`deployment/<cluster>/` is self-managing by layout.** `source.yaml` and
   `sync.yaml` live *inside* the path the root reconciles, so Flux adopts them
   after Ansible seeds them and drift-corrects them thereafter — the same
