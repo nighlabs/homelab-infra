@@ -173,9 +173,27 @@
     values: "{{ flux_operator_release.spec['values'] }}"
     kubeconfig: "{{ kubeconfig_local }}"
     binary_path: "{{ helm_binary | default(omit) }}"
+    # Recovery only. After adoption helm-controller owns these fields, and without
+    # this Helm 4 refuses to overwrite them. Needs Helm 4; with an older
+    # `helm_binary` the recovery run fails here, a first install does not.
+    force_conflicts: "{{ flux_force_prime | bool }}"
     wait: true
     timeout: 5m0s
   when: flux_prime | bool
+
+# The chart does not reset the replica count, so an operator someone scaled to zero
+# would stay there and the recovery would do nothing.
+- name: "[{{ cluster_name }}] Make sure the flux-operator is running (recovery)"
+  kubernetes.core.k8s_scale:
+    api_version: apps/v1
+    kind: Deployment
+    name: flux-operator
+    namespace: "{{ flux_namespace }}"
+    replicas: 1
+    wait: true
+    wait_timeout: 120
+    kubeconfig: "{{ kubeconfig_local }}"
+  when: flux_force_prime | bool
 
 # helm --wait returns when the operator Deployment is Available, which is not
 # quite the same as "the FluxInstance CRD is servable". Gate on Established, the
@@ -222,6 +240,28 @@
      | selectattr('status', 'equalto', 'True') | list | length) > 0
   retries: 40
   delay: 15
+
+# ⚠ The Ready condition above is only as fresh as the operator: with the operator or
+# a controller stopped it keeps its last value. So check the pods themselves.
+- name: "[{{ cluster_name }}] Wait for the operator and every Flux controller to be running"
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    namespace: "{{ flux_namespace }}"
+    kubeconfig: "{{ kubeconfig_local }}"
+  register: flux_deploys
+  vars:
+    flux_expected: >-
+      {{ ['flux-operator'] + (lookup('ansible.builtin.file', gitops_dir ~ '/flux/fluxinstance.yaml')
+         | from_yaml).spec.components }}
+    flux_running: >-
+      {{ flux_deploys.resources | default([])
+         | selectattr('status.availableReplicas', 'defined')
+         | selectattr('status.availableReplicas', 'ge', 1)
+         | map(attribute='metadata.name') | list }}
+  until: flux_expected | difference(flux_running) | length == 0
+  retries: 24
+  delay: 5
 
 # --- Verify the gate BEFORE anything reconciles from the artifact ------------
 # Assert, don't hope (ADR-0019's lesson, applied to a different silent failure).

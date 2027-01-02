@@ -733,6 +733,7 @@ uv run ansible-playbook playbooks/flux-bootstrap.yml \
     -e cluster_filter=testnode -e flux_force_prime=true
 ```
 
+It restarts a stopped operator and overwrites what Flux had set, which needs Helm 4.
 It can't undo a Flux *minor* upgrade: the operator refuses to downgrade one.
 
 ## Troubleshooting
