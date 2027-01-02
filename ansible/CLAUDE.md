@@ -61,7 +61,7 @@ adding to two pfSense aliases, or its certificates stay pending
 | `build-template.yml` | Flatcar proxmoxve image → import → template (vmid 9000). ⚠ Guarded on `qm status` failing, so it **runs green and silently skips** whenever the template exists; a successful run is not evidence of a fresh template (ADR-0030). | 1Password |
 | `provision-nodes.yml` | per node: render Butane → `butane --strict` → upload `.ign` (SSH) → clone + pin MACs + disk + `cicustom` (API) → boot → wait for SSH → detach `cicustom` then delete the `.ign` (ADR-0025) | 1Password |
 | `bootstrap-cluster.yml` | per cluster: wait for `/readyz`, fetch + rewrite the kubeconfig to `.kube/<cluster>.config`, seed `cluster-topology`, the platform Secrets (Cloudflare token, cephx keys, from `homelab-platform-<cluster>`) and ESO's token (grant asserted first), server-side-apply the vendored CRDs, `helm` the tigera-operator from `gitops/infrastructure/calico/values.yaml`, apply the BGP CRs + endpoint ConfigMap with their `${var}`s replaced from the same values as `cluster-topology`, wait Ready | 1Password, `helm` |
-| `flux-bootstrap.yml` | helm-install the flux-operator (`flux_operator_version`), apply ONE sync-less `FluxInstance` with the `StrictPostBuildSubstitutions` patch, assert the gate landed, seed `gitops/deployment/<cluster>/{source,sync}.yaml`, wait for `flux-system` and all four tiers Ready | the previous play's kubeconfig + Secret; **no credentials** |
+| `flux-bootstrap.yml` | on a new cluster, helm-install the flux-operator and apply ONE sync-less `FluxInstance`, both from `gitops/flux/` (skipped once Flux has adopted them); assert the `StrictPostBuildSubstitutions` gate landed, seed `gitops/deployment/<cluster>/{source,sync}.yaml`, wait for the tiers to be Ready | the previous play's kubeconfig + Secret; **no credentials** |
 | `render-frr-config.yml` | pfSense/FRR raw config + firewall-alias members → `.frr/` (git-ignored), from the node map; asserts index/ASN/LB-range collisions **and its asserts are verified to fire** | 1Password |
 
 Every play that reads a `{{ secrets.* }}` value includes
@@ -215,10 +215,12 @@ rules, not history.
   generated objects carry none) — so `kubectl delete --cascade=orphan` does not
   save you. A rollback with RAM also preserves the kubeconfig and the
   `cluster-topology` Secret, so `bootstrap-cluster.yml` needn't re-run.
-- **The operator is Ansible-owned and not primed for adoption**; nothing in
-  `gitops/` manages it. Self-managing the operator is a real pattern and a real
-  footgun (an in-flight upgrade can delete the controller performing it).
-  Adopt it deliberately or not at all.
+- **Flux manages its own install after the first run** (ADR-0049). The play skips
+  the operator and `FluxInstance` once the `FluxInstance` has the label
+  `kustomize.toolkit.fluxcd.io/name`. Change versions and settings in
+  `gitops/flux/`, never here. `-e flux_force_prime=true` reinstalls them from the
+  working tree; it is for recovery only, and must run from the commit that cluster
+  should be on, because a Flux minor can't be downgraded.
 - **`bootstrap-cluster.yml` is safe to re-run on a cluster Flux already
   manages** (verified 2026-10-05). Every write reuses the committed file or
   values Flux reconciles, so the Calico release stays at its revision and no

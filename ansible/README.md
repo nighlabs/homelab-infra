@@ -317,9 +317,11 @@ which *adopts* that same Calico release. The pinned definition lives in
 `../gitops/infrastructure/calico/`.
 
 `flux-bootstrap.yml` is the last thing Ansible does to a cluster; after it,
-**changes arrive through Git, not through Ansible**. It helm-installs the
-flux-operator, applies one `FluxInstance` CR, and waits for the four committed
-tiers (`crds` → `infrastructure` → `infrastructure-config` → `apps`) to go Ready.
+**changes arrive through Git, not through Ansible**. On a new cluster
+it installs the flux-operator and the `FluxInstance` from `../gitops/flux/`, then waits
+for the tiers (`flux`, and `crds` → `infrastructure` → `infrastructure-config` →
+`apps`) to go Ready. Flux adopts its own install too, so **upgrading Flux is a merge and
+a promotion, not a playbook run** (ADR-0049).
 
 Two things about it that are easy to trip over:
 
@@ -516,8 +518,8 @@ it too, and fails until its vaults and secrets exist. Always pass the filter.
 
 Both `gitops/` directories must be merged, in the signed artifact, and promoted to
 `stable` (run the `gitops-promote` workflow) before `flux-bootstrap.yml` runs.
-Bootstrap from the promoted commit: Ansible primes Calico from your working tree,
-which must not be newer than what Flux then applies.
+Bootstrap from the promoted commit: Ansible primes Calico and Flux from your working
+tree, which must not be newer than what Flux then applies.
 
 **Outside the repo**
 
@@ -677,6 +679,7 @@ checking a cluster by hand, or for working out *why* it failed.
 
 ```sh
 # The operator, then the instance it manages
+kubectl -n flux-system get helmrelease flux-operator             # READY True: Flux adopted it
 kubectl -n flux-system get deploy flux-operator                  # Available
 kubectl -n flux-system get fluxinstance flux                     # READY True
 kubectl -n flux-system get pods                                  # 4 controllers Running
@@ -694,14 +697,14 @@ kubectl -n flux-system get deploy kustomize-controller \
 kubectl -n flux-system get ocirepository flux-system             # READY True
 kubectl -n flux-system get ocirepository flux-system \
   -o jsonpath='{.status.conditions[?(@.type=="SourceVerified")].status}'   # True
-kubectl -n flux-system get kustomizations                        # flux-system + the four tiers READY True
+kubectl -n flux-system get kustomizations                        # flux-system + flux + the four tiers READY True
 
 # Substitution actually resolved — the real test of the whole postBuild chain
 kubectl get bgppeer pfsense -o jsonpath='{.spec.peerIP}'         # a real IP, NOT empty
 ```
 
-**Adoption** is what a first run is really testing — Flux taking over three
-things Ansible primed, without a diff war:
+**Adoption** is what a first run is really testing — Flux taking over what
+Ansible primed, without a diff war:
 
 ```sh
 kubectl -n tigera-operator get helmrelease tigera-operator       # READY True
@@ -716,12 +719,21 @@ compare `gitops/infrastructure/calico/values.yaml` against the live release
 (`helm -n tigera-operator get values tigera-operator`) — they must be identical,
 which is the entire point of the shared values file.
 
-**Idempotency:** re-run `flux-bootstrap.yml` → no changes. The sync-less
-FluxInstance apply is a safe no-op (there is no `spec.sync` for `apply: true` to
-strip), and re-seeding the `OCIRepository` + root Kustomization from their
+**Idempotency:** re-run `flux-bootstrap.yml` → no changes. It skips the operator
+and `FluxInstance` once Flux has adopted them, and re-seeding the `OCIRepository` + root Kustomization from their
 committed files is an adoption, not a recreate. ⚠ The play **refuses** to run
 against a cluster still on the old GitRepository-sync FluxInstance — converting
 that in place would cascade-prune Calico — so migrate by re-provisioning.
+
+**If Flux is too broken to apply its own fix** (for example after a bad operator
+upgrade), reinstall it from the commit the cluster should be on:
+
+```sh
+uv run ansible-playbook playbooks/flux-bootstrap.yml \
+    -e cluster_filter=testnode -e flux_force_prime=true
+```
+
+It can't undo a Flux *minor* upgrade: the operator refuses to downgrade one.
 
 ## Troubleshooting
 

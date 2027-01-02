@@ -1,0 +1,17 @@
+# Chart source for the flux-operator. ansible/playbooks/flux-bootstrap.yml reads
+# the URL and version from this file, so this is the only pin.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: flux-operator
+  namespace: flux-system
+spec:
+  interval: 1h
+  url: oci://ghcr.io/controlplaneio-fluxcd/charts/flux-operator
+  # ⚠ NO leading `v`: the chart tags are bare semver, unlike the GitHub releases.
+  ref:
+    # renovate: datasource=github-releases depName=flux-operator packageName=controlplaneio-fluxcd/flux-operator extractVersion=^v(?<version>.+)$
+    tag: "0.58.0"
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy

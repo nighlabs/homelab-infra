@@ -1,7 +1,7 @@
 # ADR-0008: GitOps: FluxCD, installed by the Flux Operator, bootstrapped by Ansible as the last provisioning step
 
 - **Date:** 2026-07 (initial design); bootstrap verified live 2026-08-29
-- **Status:** Accepted (the *source* detail below is superseded by [ADR-0028](0028-gitops-delivery-signed-oci-syncless-fluxinstance.md))
+- **Status:** Accepted (the *source* detail below is superseded by [ADR-0028](0028-gitops-delivery-signed-oci-syncless-fluxinstance.md), and the Ansible-owned operator by [ADR-0049](0049-flux-manages-its-own-install.md))
 - **Supersedes / related:** [ADR-0007](0007-ansible-not-terraform.md); [ADR-0016](0016-calico-ansible-primes-flux-adopts.md) (the one thing Flux must adopt rather than install); [ADR-0028](0028-gitops-delivery-signed-oci-syncless-fluxinstance.md); `../architecture.md` §3.7; `gitops/CLAUDE.md`
 
 ## Context

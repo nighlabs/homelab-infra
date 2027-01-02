@@ -1,0 +1,70 @@
+# The whole Flux install: version, components, sizing. The operator only
+# reconciles a FluxInstance named `flux` in its own namespace.
+#
+# ⚠ NO `spec.sync`: it cannot express signature verification, so the source is
+# the committed OCIRepository in ../deployment/<cluster>/source.yaml (ADR-0028).
+# ⚠ NEVER delete this object on a live cluster: that uninstalls Flux.
+apiVersion: fluxcd.controlplane.io/v1
+kind: FluxInstance
+metadata:
+  name: flux
+  namespace: flux-system
+spec:
+  distribution:
+    # Patches install themselves within this minor, on every cluster at once. A
+    # new minor is a deliberate bump, and ⚠ one-way: the operator refuses to
+    # downgrade a minor (ADR-0049).
+    # renovate: datasource=github-releases depName=flux-distribution packageName=fluxcd/flux2 extractVersion=^v(?<version>\d+\.\d+)\.\d+$
+    version: "2.9.x"
+    registry: ghcr.io/fluxcd
+    # With this set, the operator checks upstream for patches instead of being
+    # limited to the versions built into its own image.
+    artifact: oci://ghcr.io/controlplaneio-fluxcd/flux-operator-manifests
+  # No image-reflector/image-automation: Renovate bumps versions in Git, and an
+  # in-cluster updater would be a second writer.
+  components:
+    - source-controller
+    - kustomize-controller
+    - helm-controller
+    - notification-controller
+  cluster:
+    type: kubernetes
+    # `medium` doubles the limits; these are small control-plane nodes.
+    size: small
+    multitenant: false
+    # Blocks ingress to flux-system from other namespaces; Calico enforces it.
+    networkPolicy: true
+    domain: cluster.local
+  # ⚠ NO `storage:`. It asks for a PVC, and the StorageClasses come from ceph-csi,
+  # which Flux installs: source-controller would stay Pending on a new cluster.
+  kustomize:
+    patches:
+      # ⚠ MUST STAY. Without this gate an undefined variable in a postBuild
+      # substitution becomes the empty string and reconciles as healthy, e.g. a
+      # live BGPPeer with no peer address (ADR-0021). flux-bootstrap.yml asserts it
+      # landed. It adds a second --feature-gates argument; the flag merges repeats.
+      - target:
+          kind: Deployment
+          name: kustomize-controller
+        patch: |
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --feature-gates=StrictPostBuildSubstitutions=true
+      # Every controller on the control plane (ADR-0048). A merge patch, so the
+      # distribution's own `kubernetes.io/os` selector survives.
+      - target:
+          kind: Deployment
+        patch: |
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: all
+          spec:
+            template:
+              spec:
+                nodeSelector:
+                  node-role.kubernetes.io/control-plane: "true"
+                tolerations:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: Exists
+                    effect: NoSchedule

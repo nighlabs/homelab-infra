@@ -89,47 +89,6 @@
       {{ flux_gitops_dirty.stdout_lines | join('; ') }}
   when: (flux_gitops_dirty.stdout | trim | length) > 0
 
-# --- The flux-operator ------------------------------------------------------
-# Ansible-owned, NOT primed-for-adoption like Calico — nothing in gitops/ manages
-# the operator, so there is no second writer. See the group_vars "Flux" section.
-- name: "[{{ cluster_name }}] Install/upgrade the flux-operator"
-  kubernetes.core.helm:
-    name: flux-operator
-    # OCI chart: chart_ref carries the full oci:// URL and there is NO
-    # chart_repo_url. Needs helm >= 3.8 on PATH.
-    chart_ref: "{{ flux_operator_chart_ref }}"
-    chart_version: "{{ flux_operator_version }}"
-    release_namespace: "{{ flux_namespace }}"
-    create_namespace: true
-    # Placement only. Every other knob lives in the FluxInstance below, so there
-    # is no second place to look for Flux's configuration.
-    values:
-      nodeSelector: "{{ flux_node_selector }}"
-      tolerations: "{{ flux_tolerations }}"
-    kubeconfig: "{{ kubeconfig_local }}"
-    binary_path: "{{ helm_binary | default(omit) }}"
-    wait: true
-    timeout: 5m0s
-
-# helm --wait returns when the operator Deployment is Available, which is not
-# quite the same as "the FluxInstance CRD is servable". Gate on Established, the
-# same way the Calico CRD prime does — otherwise the apply below can lose a race
-# with CRD registration and fail with "no matches for kind FluxInstance".
-- name: "[{{ cluster_name }}] Wait for the FluxInstance CRD to be Established"
-  kubernetes.core.k8s_info:
-    api_version: apiextensions.k8s.io/v1
-    kind: CustomResourceDefinition
-    name: fluxinstances.fluxcd.controlplane.io
-    kubeconfig: "{{ kubeconfig_local }}"
-  register: flux_instance_crd
-  until: >-
-    flux_instance_crd.resources | length > 0 and
-    (flux_instance_crd.resources[0].status.conditions | default([])
-     | selectattr('type', 'equalto', 'Established')
-     | selectattr('status', 'equalto', 'True') | list | length) > 0
-  retries: 20
-  delay: 5
-
 # --- ⚠ REFUSE an in-place migration from the old GitRepository-sync design ---
 # This is the one move that can silently destroy a running cluster. A FluxInstance
 # that still carries `spec.sync` was bootstrapped the OLD way: the operator
@@ -171,89 +130,82 @@
       Kustomization, then re-run this play against a clean flux-system.
     quiet: true
 
-# --- The FluxInstance (SYNC-LESS) -------------------------------------------
-# ONE CR describes the whole Flux install: distribution, components, sizing. It
-# deliberately has NO `spec.sync` — the OCI source is seeded separately below so
-# it can carry spec.verify. The operator only reconciles a FluxInstance named
-# `flux` in its own namespace.
+# --- Who owns Flux's own install on this cluster? ----------------------------
+# Ansible primes the flux-operator and the FluxInstance from gitops/flux/ on a new
+# cluster, and Flux then adopts both (ADR-0049). After that Ansible leaves them
+# alone. It reads the working tree, which can be newer than the artifact a `stable`
+# cluster runs, and a Flux minor upgrade cannot be undone.
 #
-# Deliberately NOT a committed manifest under gitops/: a FluxInstance reconciled
-# by the Flux it installs is the self-management footgun called out in
-# group_vars. It lives here, inline, like the cluster-topology Secret — one file
-# to read for "what did Ansible put on this cluster".
-- name: "[{{ cluster_name }}] Build the FluxInstance definition"
+# flux_force_prime=true applies them anyway. That is the RECOVERY path, for when
+# Flux is too broken to apply a fix from Git. Run it from the commit the cluster
+# should be on.
+- name: "[{{ cluster_name }}] Work out whether Ansible should install Flux"
   ansible.builtin.set_fact:
-    flux_instance:
-      apiVersion: fluxcd.controlplane.io/v1
-      kind: FluxInstance
-      metadata:
-        name: flux
-        namespace: "{{ flux_namespace }}"
-      spec:
-        distribution:
-          version: "{{ flux_distribution_version }}"
-          registry: "{{ flux_distribution_registry }}"
-          artifact: "{{ flux_distribution_artifact }}"
-        components: "{{ flux_components }}"
-        cluster:
-          type: kubernetes
-          size: "{{ flux_cluster_size }}"
-          multitenant: false
-          # Restricts ingress to the flux-system namespace from other namespaces.
-          # Enforced by Calico here (eBPF dataplane, no kube-proxy), so it is a
-          # real control and not decoration.
-          networkPolicy: true
-          domain: cluster.local
-        # ⚠ NO `storage:` — see the group_vars note. It would request a PVC and
-        # there is no StorageClass in this cluster until ceph-csi lands.
-        #
-        # The strict-substitution gate. Applied as a patch onto the Flux
-        # manifests the operator builds, because it is a kustomize-controller
-        # COMMAND-LINE flag — there is no FluxInstance field for it.
-        #
-        # `op: add` with a trailing `-` APPENDS to args, which produces a
-        # SECOND --feature-gates argument alongside the operator's own
-        # (`ObjectLevelWorkloadIdentity=false`). That is fine and deliberate:
-        # the flag is a component-base MapStringBool, so repeated occurrences
-        # MERGE rather than override — verified live 2026-08-29 via
-        # kustomize-controller's startup log, which reports loading both gates.
-        # Appending is therefore the version-proof way to add a gate without
-        # having to know or restate the operator's existing set. The assert
-        # further down checks the EFFECTIVE value, not the argument count.
-        kustomize:
-          patches:
-            - target:
-                kind: Deployment
-                name: kustomize-controller
-              patch: |
-                - op: add
-                  path: /spec/template/spec/containers/0/args/-
-                  value: --feature-gates=StrictPostBuildSubstitutions={{ flux_strict_substitutions | bool | lower }}
-            # Every controller on the control plane (ADR-0048). A merge patch, so
-            # the distribution's own `kubernetes.io/os` selector survives.
-            - target:
-                kind: Deployment
-              patch: |
-                apiVersion: apps/v1
-                kind: Deployment
-                metadata:
-                  name: all
-                spec:
-                  template:
-                    spec:
-                      nodeSelector: {{ flux_node_selector | to_json }}
-                      tolerations: {{ flux_tolerations | to_json }}
+    flux_prime: >-
+      {{ (flux_force_prime | bool)
+         or (flux_instance_existing.resources | length == 0)
+         or ('kustomize.toolkit.fluxcd.io/name' not in
+             (flux_instance_existing.resources[0].metadata.labels | default({}))) }}
 
-# Applied UNCONDITIONALLY on every run. Unlike the old two-phase design, there is
-# no `spec.sync` for `apply: true` to strip, so the `when: not exists` guard that
-# protected it is GONE — a re-run is a safe no-op (or reconciles a components /
-# distribution change), and the OCI source lives in its own objects below.
+- name: "[{{ cluster_name }}] Say so when Flux already manages itself"
+  ansible.builtin.debug:
+    msg: >-
+      Flux manages its own install on '{{ cluster_name }}', so the flux-operator and
+      FluxInstance are left alone. Change them in gitops/flux/. To reinstall from
+      this working tree instead, pass -e flux_force_prime=true.
+  when: not (flux_prime | bool)
+
+# --- The flux-operator ------------------------------------------------------
+# Name, chart, version and values all come from the files Flux reconciles, so the
+# release Flux adopts is the one it would have installed itself.
+- name: "[{{ cluster_name }}] Install/upgrade the flux-operator"
+  vars:
+    flux_operator_source: "{{ lookup('ansible.builtin.file', gitops_dir ~ '/flux/ocirepository.yaml') | from_yaml }}"
+    flux_operator_release: "{{ lookup('ansible.builtin.file', gitops_dir ~ '/flux/helmrelease.yaml') | from_yaml }}"
+  kubernetes.core.helm:
+    name: "{{ flux_operator_release.spec.releaseName }}"
+    # OCI chart: chart_ref carries the full oci:// URL and there is NO
+    # chart_repo_url. Needs helm >= 3.8 on PATH.
+    chart_ref: "{{ flux_operator_source.spec.url }}"
+    chart_version: "{{ flux_operator_source.spec.ref.tag }}"
+    release_namespace: "{{ flux_namespace }}"
+    create_namespace: true
+    values: "{{ flux_operator_release.spec['values'] }}"
+    kubeconfig: "{{ kubeconfig_local }}"
+    binary_path: "{{ helm_binary | default(omit) }}"
+    wait: true
+    timeout: 5m0s
+  when: flux_prime | bool
+
+# helm --wait returns when the operator Deployment is Available, which is not
+# quite the same as "the FluxInstance CRD is servable". Gate on Established, the
+# same way the Calico CRD prime does — otherwise the apply below can lose a race
+# with CRD registration and fail with "no matches for kind FluxInstance".
+- name: "[{{ cluster_name }}] Wait for the FluxInstance CRD to be Established"
+  kubernetes.core.k8s_info:
+    api_version: apiextensions.k8s.io/v1
+    kind: CustomResourceDefinition
+    name: fluxinstances.fluxcd.controlplane.io
+    kubeconfig: "{{ kubeconfig_local }}"
+  register: flux_instance_crd
+  until: >-
+    flux_instance_crd.resources | length > 0 and
+    (flux_instance_crd.resources[0].status.conditions | default([])
+     | selectattr('type', 'equalto', 'Established')
+     | selectattr('status', 'equalto', 'True') | list | length) > 0
+  retries: 20
+  delay: 5
+
+# --- The FluxInstance (SYNC-LESS) -------------------------------------------
+# The committed file Flux later adopts. It has no placeholders, so it applies
+# verbatim. What it contains, and why, is commented there.
 - name: "[{{ cluster_name }}] Apply the FluxInstance (sync-less)"
   kubernetes.core.k8s:
-    definition: "{{ flux_instance }}"
+    src: "{{ gitops_dir }}/flux/fluxinstance.yaml"
     state: present
     apply: true
     kubeconfig: "{{ kubeconfig_local }}"
+  when: flux_prime | bool
 
 - name: "[{{ cluster_name }}] Wait for the Flux controllers to be installed"
   kubernetes.core.k8s_info:
@@ -470,7 +422,8 @@
 # This is where ADOPTION happens, and it is the step to watch on a first run:
 # Flux takes over the Calico CRDs (server-side applied by Ansible under a
 # different field manager), the tigera-operator Helm release (installed by the
-# helm CLI), and the projectcalico.org/v3 BGP CRs. All three were primed from
+# helm CLI), the projectcalico.org/v3 BGP CRs, and its own operator release and
+# FluxInstance (the `flux` tier). All were primed from
 # these same committed files, so the desired state matches and the takeover
 # should be quiet. See README "Verify" for what to check if it isn't.
 - name: "[{{ cluster_name }}] Wait for each Flux Kustomization tier to be Ready"
@@ -489,6 +442,7 @@
   retries: 40
   delay: 15
   loop:
+    - flux
     - crds
     - infrastructure
     - apps
@@ -530,8 +484,10 @@
 - name: "[{{ cluster_name }}] Report"
   ansible.builtin.debug:
     msg: >-
-      Cluster `{{ cluster_name }}`: Flux {{ flux_distribution_version }} installed via
-      flux-operator {{ flux_operator_version }}, reconciling the SIGNED OCI artifact
+      Cluster `{{ cluster_name }}`: Flux
+      {{ flux_instance_status.resources[0].status.lastAppliedRevision | default('unknown') }}
+      ({{ 'installed by this run' if flux_prime | bool else 'managed by Flux' }}),
+      reconciling the SIGNED OCI artifact
       {{ flux_ocirepo.resources[0].spec.url }}:{{ flux_ocirepo.resources[0].spec.ref.tag }}
       (cosign-verified) at {{ flux_ocirepo.resources[0].status.artifact.revision | default('unknown') }}.
       Strict post-build substitutions ON; cluster-topology covers

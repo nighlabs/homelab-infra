@@ -37,8 +37,8 @@ spec:
   #
   # ⚠ A missing key substitutes to the EMPTY STRING and reconciles as HEALTHY.
   # The only thing that turns that into a failure is the kustomize-controller
-  # feature gate StrictPostBuildSubstitutions=true, which flux-bootstrap.yml
-  # patches in AND asserts landed. Do not remove one without the other.
+  # feature gate StrictPostBuildSubstitutions=true, which flux/fluxinstance.yaml
+  # patches in and flux-bootstrap.yml asserts landed. Do not remove either.
   postBuild:
     substituteFrom:
       - kind: Secret
