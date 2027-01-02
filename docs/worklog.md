@@ -13,6 +13,36 @@ and private-range ASNs are fine.
 
 ---
 
+## 2027-01-01 — Flux 2.10 and cert-manager 1.22 on both clusters
+
+**Related:** [ADR-0049](decisions/0049-flux-manages-its-own-install.md) · [ADR-0013](decisions/0013-ingress-certs-dns-external-access.md) · #63 · #64
+
+The first Flux minor upgrade through GitOps. None of the breaking changes in either release
+apply here: no Alerts, Providers, image automation or remote clusters, and the wildcard is
+an RSA certificate with no CNAME delegation.
+
+testnode took them one at a time, Flux first, after a Proxmox snapshot with RAM. `nc-prod`
+took both in one promotion, so the two upgrades overlapped there. Neither disturbed the other.
+
+| Check | testnode (`latest`) | nc-prod (`stable`) |
+|---|---|---|
+| Flux 2.10.2 Ready after triggering | 22 s | 33 s |
+| cert-manager 1.22.0 Ready after triggering | 108 s | 65 s |
+| Artifact signature re-verified by 2.10 | yes | yes |
+| `StrictPostBuildSubstitutions` still on | yes | yes |
+| Flux tiers Ready | 6 of 6 | 6 of 6 |
+| Wildcard certificate unchanged, HTTPS valid | yes | yes |
+| New certificate issued over DNS-01 (staging) | yes, 79 s | not run |
+| Pods replaced | Flux controllers, cert-manager | Flux controllers, cert-manager |
+
+**Lesson:** a healthy cert-manager upgrade does not prove renewal works, because the existing
+certificate is left alone. Issue a throwaway certificate from `letsencrypt-staging`, for a
+hostname not used before, to exercise DNS-01 for real.
+
+**No way back:** the operator refuses to downgrade a Flux minor.
+
+---
+
 ## 2027-01-01 — Flux upgrades its own operator, 0.58.0 → 0.65.0
 
 **Related:** [ADR-0049](decisions/0049-flux-manages-its-own-install.md) · [ADR-0041](decisions/0041-renovate-for-pins-dependabot-for-python.md) · #61

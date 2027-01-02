@@ -137,7 +137,7 @@ AddonManager would fight Flux, and deleting the manifest prunes Calico).
 once on a new cluster, reading the version and values from these files; Flux owns them
 after that.
 
-- **Patches install themselves** within `distribution.version` (`2.9.x`), on every
+- **Patches install themselves** within `distribution.version` (`2.10.x`), on every
   cluster, without going through Git. The running version is in
   `kubectl -n flux-system get fluxinstance flux`.
 - **The operator version and the Flux minor change here**, through testnode and

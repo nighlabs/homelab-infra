@@ -436,7 +436,7 @@ about *who reads it, when*:
 [ADR-0016](decisions/0016-calico-ansible-primes-flux-adopts.md),
 [ADR-0049](decisions/0049-flux-manages-its-own-install.md).
 
-- **Flux `2.9.x`**, installed by the **Flux Operator** (version in `gitops/flux/ocirepository.yaml`).
+- **Flux `2.10.x`**, installed by the **Flux Operator** (version in `gitops/flux/ocirepository.yaml`).
   Ansible installs both as the last provisioning step, and Flux then manages them
   itself from `gitops/flux/`. Flux patches install themselves; operator upgrades and
   Flux minors arrive through Git like everything else.

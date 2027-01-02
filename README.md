@@ -67,7 +67,7 @@ Running on both:
   join with their own token, never the server's.
 - **Calico `v3.32.4`**: eBPF dataplane (no kube-proxy), BGP-routed pods,
   LoadBalancer IPs advertised to pfSense.
-- **Flux `2.9.x`**, reconciling a **cosign-signed OCI artifact**.
+- **Flux `2.10.x`**, reconciling a **cosign-signed OCI artifact**.
 - **NGINX Gateway Fabric + cert-manager**: HTTPS on a shared Gateway with a
   Let's Encrypt wildcard certificate.
 - **ceph-csi**: block and shared-file volumes on the existing Proxmox Ceph.
