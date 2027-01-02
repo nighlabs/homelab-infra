@@ -1,7 +1,7 @@
 # ADR-0049: Flux manages its own install after Ansible primes it
 
 - **Date:** 2027-01-01
-- **Status:** Accepted, not yet rolled out to either cluster
+- **Status:** Accepted, live on both clusters since 2027-01-01 (`../worklog.md`)
 - **Supersedes / related:** supersedes the "operator is Ansible-owned" consequence of [ADR-0008](0008-flux-via-flux-operator.md) and [ADR-0028](0028-gitops-delivery-signed-oci-syncless-fluxinstance.md); everything else in both stands. Same handover as [ADR-0016](0016-calico-ansible-primes-flux-adopts.md). Changes what a merged Flux bump does in [ADR-0041](0041-renovate-for-pins-dependabot-for-python.md), and where [ADR-0048](0048-privileged-controllers-on-the-control-plane.md)'s Flux placement is set. Code: `gitops/flux/`, `ansible/playbooks/tasks/flux-bootstrap-cluster.yml`.
 
 ## Context
@@ -27,7 +27,7 @@ both objects, and its install guide recommends upgrading the operator through Fl
   the `FluxInstance` carries Flux's ownership label. It reads the working tree, which
   can be newer than what a `stable` cluster runs, and a Flux minor can't be undone.
 - **`-e flux_force_prime=true` is the recovery path**, for when Flux is too broken to
-  apply its own fix.
+  apply its own fix. It overwrites fields helm-controller owns, which needs Helm 4.
 - **They get their own tier, `flux`, with `prune: false` and no dependencies either
   way.** A mistake in Git can't uninstall Flux, and a stuck Flux upgrade doesn't block
   the other tiers.
@@ -66,7 +66,7 @@ both objects, and its install guide recommends upgrading the operator through Fl
 
 ## Evidence
 
-Before merging, against both live clusters: a server-side dry run accepted all four
-objects, and the committed `FluxInstance` spec equals the running one. Not tested yet:
-the adoption itself, an operator upgrade performed by Flux, the recovery flag, and a
-from-scratch build.
+Worklog 2027-01-01: adopted on both running clusters with only the operator pod
+restarting, a from-scratch testnode build that ends with Flux managing itself, and a
+recovery run with the operator and helm-controller stopped. Not tested yet: an operator
+version upgrade performed by Flux, and a Flux minor upgrade.
