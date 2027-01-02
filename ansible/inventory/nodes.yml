@@ -66,7 +66,8 @@ clusters:
     index: 1
     # Optional per-cluster k3s pin. Omitted = the fleet default
     # (`k3s_version_default` in group_vars/all/vars.yml), which is the normal
-    # case. Set it here to stage a bump on ONE cluster while others stay put:
+    # case. Set it here to stage a bump on ONE cluster while others stay put,
+    # then run playbooks/upgrade-k3s.yml to move its running nodes (ADR-0052):
     #
     #   k3s_version: "v1.36.2+k3s1"
     #

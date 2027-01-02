@@ -1,0 +1,154 @@
+---
+# One node of upgrade-k3s.yml. Nodes have no Python, so what runs on them is
+# `raw`; kubectl runs on the control node. No SSH after the reboot: the API
+# reports the new boot ID and version.
+- name: Download the image and check its checksum
+  vars:
+    image: "k3s-{{ k3s_version }}-x86-64.raw"
+  ansible.builtin.raw: |
+    sudo sh -eu <<'EOF'
+    cd /opt/extensions/k3s
+    want=$(curl -fsSL --retry 5 https://extensions.flatcar.org/extensions/k3s/SHA256SUMS | awk -v f="{{ image }}" '$2 == f {print $1}')
+    test -n "$want" || { echo "no published checksum for {{ image }}"; exit 1; }
+    if ! echo "$want  {{ image }}" | sha256sum -c --status 2>/dev/null; then
+      curl -fsSL --retry 5 -o "{{ image }}.part" "https://extensions.flatcar.org/extensions/{{ image }}"
+      echo "$want  {{ image }}.part" | sha256sum -c -
+      mv "{{ image }}.part" "{{ image }}"
+    fi
+    EOF
+  changed_when: true
+
+- name: Read the current boot ID
+  ansible.builtin.command: "{{ kubectl }} get node {{ inventory_hostname }} -o jsonpath={.status.nodeInfo.bootID}"
+  delegate_to: localhost
+  register: old_boot
+  changed_when: false
+  failed_when: old_boot.rc != 0 or old_boot.stdout | length == 0
+
+# Same label kured sets: Calico stops sending web traffic here (ADR-0030).
+- name: Take the node out of web traffic and drain it
+  when: multi_node | bool
+  block:
+    - name: Stop advertising LoadBalancer routes from it
+      ansible.builtin.command: "{{ kubectl }} label node {{ inventory_hostname }} --overwrite node.kubernetes.io/exclude-from-external-load-balancers=true"
+      delegate_to: localhost
+      changed_when: true
+
+    # Not the control plane: its controllers are pinned there (ADR-0048), so
+    # they have nowhere to go.
+    - name: Drain it
+      ansible.builtin.command: "{{ kubectl }} drain {{ inventory_hostname }} --request-timeout=0 --ignore-daemonsets --delete-emptydir-data --timeout=10m"
+      delegate_to: localhost
+      changed_when: true
+      when: not (is_server | bool)
+
+    - name: Let the routes go
+      ansible.builtin.pause:
+        seconds: 10
+  rescue:
+    - name: Put the node back in service
+      ansible.builtin.command: "{{ kubectl }} {{ item }}"
+      delegate_to: localhost
+      loop:
+        - "uncordon {{ inventory_hostname }}"
+        - "label node {{ inventory_hostname }} --overwrite node.kubernetes.io/exclude-from-external-load-balancers=false"
+      changed_when: true
+
+    - name: Stop here
+      ansible.builtin.fail:
+        msg: "{{ inventory_hostname }} did not drain. It is back in service, still on {{ from_version }}."
+
+# The timer is stopped first so it can't move the image link underneath us; the
+# reboot starts it again. All three places that name the minor must move, or the
+# node silently stops getting patches (../CLAUDE.md, "systemd-sysupdate").
+- name: Follow the new minor for patches
+  vars:
+    conf: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/../roles/flatcar_vm/templates/k3s-sysupdate.conf.j2') }}"
+  ansible.builtin.raw: |
+    sudo sh -eu <<'EOF'
+    dropin=/etc/systemd/system/systemd-sysupdate.service.d/k3s.conf
+    seed=/etc/systemd/system/k3s-sysext-download.service
+    systemctl stop systemd-sysupdate.timer systemd-sysupdate.service
+    mkdir -p /etc/sysupdate.k3s-{{ k3s_minor }}.d
+    echo {{ conf | b64encode }} | base64 -d > /etc/sysupdate.k3s-{{ k3s_minor }}.d/k3s-{{ k3s_minor }}.conf
+    sed -i -E 's/-C k3s-v[0-9]+\.[0-9]+ update/-C k3s-{{ k3s_minor }} update/' $dropin
+    sed -i -E 's/k3s-v[0-9.]+\+k3s[0-9]+-x86-64/k3s-{{ k3s_version }}-x86-64/g' $seed
+    grep -qF -- '-C k3s-{{ k3s_minor }} update' $dropin
+    grep -qF 'k3s-{{ k3s_version }}-x86-64.raw' $seed
+    EOF
+  changed_when: true
+
+# One script, so nothing can stop between k3s going down and the reboot. If the
+# copy fails, k3s starts again on the old version. The database is copied while
+# k3s is stopped, with the token and keys a restore needs.
+- name: Switch the image and reboot
+  ansible.builtin.raw: |
+    sudo sh -eu <<'EOF'
+    {% if is_server | bool %}
+    trap 'systemctl start k3s' EXIT
+    systemctl stop k3s
+    umask 077
+    dest=/var/lib/rancher/k3s-upgrade-backup/{{ from_version }}-$(date +%Y%m%dT%H%M%S)
+    mkdir -p $dest
+    cp -a /var/lib/rancher/k3s/server/db /var/lib/rancher/k3s/server/token /var/lib/rancher/k3s/server/cred $dest/
+    test -s $dest/db/state.db
+    sync
+    {% endif %}
+    ln -sfn /opt/extensions/k3s/k3s-{{ k3s_version }}-x86-64.raw /etc/extensions/k3s.raw
+    systemd-run --on-active=3s /usr/bin/systemctl reboot
+    {% if is_server | bool %}
+    trap - EXIT
+    {% endif %}
+    EOF
+  changed_when: true
+
+- name: Wait for it to come back on the new version
+  ansible.builtin.command: >-
+    {{ kubectl }} get node {{ inventory_hostname }}
+    -o 'jsonpath={.status.nodeInfo.bootID} {.status.nodeInfo.kubeletVersion} {.status.conditions[?(@.type=="Ready")].status}'
+  delegate_to: localhost
+  register: back
+  until: >-
+    back.rc == 0 and back.stdout.split() | length == 3
+    and back.stdout.split()[0] != old_boot.stdout
+    and back.stdout.split()[1:] == [k3s_version, 'True']
+  retries: 60
+  delay: 10
+  changed_when: false
+
+- name: Allow pods on it again
+  ansible.builtin.command: "{{ kubectl }} uncordon {{ inventory_hostname }}"
+  delegate_to: localhost
+  changed_when: true
+  when:
+    - multi_node | bool
+    - not (is_server | bool)
+
+# One line per pod: name=phase=ready. Finished pods don't count.
+- name: Wait for every pod on it to be ready
+  ansible.builtin.command:
+    argv: "{{ kubectl.split() + ['get', 'pods', '-A', '--field-selector', 'spec.nodeName=' ~ inventory_hostname, '-o', 'jsonpath=' ~ per_pod] }}"
+  vars:
+    per_pod: '{range .items[*]}{.metadata.name}={.status.phase}={.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}'
+  delegate_to: localhost
+  register: pods
+  until: >-
+    pods.rc == 0 and pods.stdout_lines | length > 0
+    and pods.stdout_lines | reject('match', '.*=(Succeeded|Failed)=|.*=Running=True$') | list | length == 0
+  retries: 60
+  delay: 10
+  changed_when: false
+
+- name: Send web traffic to it again
+  ansible.builtin.command: "{{ kubectl }} label node {{ inventory_hostname }} --overwrite node.kubernetes.io/exclude-from-external-load-balancers=false"
+  delegate_to: localhost
+  changed_when: true
+  when: multi_node | bool
+
+- name: Wait for Calico and Flux to be healthy
+  ansible.builtin.command: "{{ kubectl }} wait --request-timeout=0 --timeout=10m --for=condition={{ item }}"
+  delegate_to: localhost
+  loop:
+    - Available tigerastatus --all
+    - Ready kustomizations.kustomize.toolkit.fluxcd.io --all -n flux-system
+  changed_when: false

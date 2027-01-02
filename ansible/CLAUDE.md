@@ -62,6 +62,7 @@ adding to two pfSense aliases, or its certificates stay pending
 | `provision-nodes.yml` | per node: render Butane → `butane --strict` → upload `.ign` (SSH) → clone + pin MACs + disk + `cicustom` (API) → boot → wait for SSH → detach `cicustom` then delete the `.ign` (ADR-0025) | 1Password |
 | `bootstrap-cluster.yml` | per cluster: wait for `/readyz`, fetch + rewrite the kubeconfig to `.kube/<cluster>.config`, seed `cluster-topology`, the platform Secrets (Cloudflare token, cephx keys, from `homelab-platform-<cluster>`) and ESO's token (grant asserted first), server-side-apply the vendored CRDs, `helm` the tigera-operator from `gitops/infrastructure/calico/values.yaml`, apply the BGP CRs + endpoint ConfigMap with their `${var}`s replaced from the same values as `cluster-topology`, wait Ready | 1Password, `helm` |
 | `flux-bootstrap.yml` | on a new cluster, helm-install the flux-operator and apply ONE sync-less `FluxInstance`, both from `gitops/flux/` (skipped once Flux has adopted them); assert the `StrictPostBuildSubstitutions` gate landed, seed `gitops/deployment/<cluster>/{source,sync}.yaml`, wait for the tiers to be Ready | the previous play's kubeconfig + Secret; **no credentials** |
+| `upgrade-k3s.yml` | moves one running cluster to a new k3s minor, one node at a time; not part of `site.yml` (ADR-0052) | the cluster's kubeconfig, SSH; **no 1Password** |
 | `render-frr-config.yml` | pfSense/FRR raw config + firewall-alias members → `.frr/` (git-ignored), from the node map; asserts index/ASN/LB-range collisions **and its asserts are verified to fire** | 1Password |
 
 Every play that reads a `{{ secrets.* }}` value includes
@@ -126,7 +127,8 @@ rules, not history.
   All three names must match. A patch lands on the next boot
   (`/run/reboot-required`), not hot-swapped. **Consequence:** `k3s_version_default`
   is the *seed* for a fresh node; a long-running node drifts within the minor.
-  That's expected, not drift. Re-verify with `ls /opt/extensions/k3s/`,
+  That's expected, not drift. A new **minor** comes from `upgrade-k3s.yml`, which
+  moves all three names on the node. Re-verify with `ls /opt/extensions/k3s/`,
   `ls -la /etc/extensions/`, `journalctl -u systemd-sysupdate | grep k3s`.
 - **`k3s-sysext-download.service` must gate on `/etc/extensions/k3s.raw`, never
   on the seed version's file.** sysupdate keeps three images and deletes the
