@@ -1,6 +1,7 @@
 # Two copies, so DNS survives a node reboot (ADR-0030). k3s's manifest leaves
 # `replicas` unset for this purpose, and already forces the copies onto different
 # nodes. ⚠ Partial on purpose: add no other field, or Flux and k3s fight over it.
+# The selector must stay: Flux sends it blank if it is missing, and the API refuses.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -12,3 +13,6 @@ metadata:
     kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   replicas: 2
+  selector:
+    matchLabels:
+      k8s-app: kube-dns
