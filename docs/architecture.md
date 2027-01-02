@@ -258,11 +258,10 @@ k3s runs stock with no `data-dir` override (an override broke
 - **Control-plane HA = Proxmox HA**, not k8s multi-master. If the host dies,
   Proxmox restarts the CP VM on a surviving host; workloads on the agents keep
   running through the brief blip.
-- **Upgrades:** while the cluster is disposable, re-provision at the target
-  version rather than upgrading in place ([ADR-0019](decisions/0019-k3s-1.36-calico-3.32.1-version-pair.md)).
-  Once there's state: snapshot the CP VM → upgrade k3s → verify (or roll back).
-  A single-server k3s upgrade is a sub-minute *control-plane* blip, not cluster
-  downtime.
+- **Minor upgrades** happen in place, one node at a time: snapshot the CP VM,
+  upgrade it, verify (or roll back), then the workers
+  ([ADR-0052](decisions/0052-k3s-minor-upgrades-in-place.md)). The API is down
+  while the control plane reboots; apps on workers keep running.
 - **Patch updates are unattended**: k3s arrives as a Flatcar sysext and
   `systemd-sysupdate` pulls patch releases within the pinned minor on its own
   (proven live; see the worklog). The version in `group_vars` is the **seed**

@@ -474,6 +474,53 @@ Set `role: worker` for a worker, and give it a `pve_host` other workers don't
 share. On pfSense, add the node's `neighbor` line and put it in **both** node aliases
 (`../docs/pfsense-frr-bgp-setup.md` §6), or its certificates stay pending.
 
+## Upgrading k3s
+
+Patches arrive by themselves. This is for a new **minor**, such as 1.36 to 1.37
+(ADR-0052). Do testnode first, then `nc-prod`.
+
+⚠ **Untested:** the playbook has not been run on a real cluster yet.
+
+1. Read the "Urgent Upgrade Notes" in the Kubernetes changelog for that minor. Upgrade Calico
+   first if it isn't tested with it, and add the minor to `min_calico` in the playbook.
+   Check that the ceph-csi version in use supports it too; the playbook does not.
+2. Set `k3s_version: "v1.37.4+k3s1"` on the cluster in `inventory/nodes.yml`.
+3. Run the checks. They change nothing:
+   ```bash
+   uv run ansible-playbook playbooks/upgrade-k3s.yml -e cluster_filter=nc-prod -e check_only=true
+   ```
+4. Take a Proxmox snapshot of the control plane VM, then upgrade it:
+   ```bash
+   uv run ansible-playbook playbooks/upgrade-k3s.yml -e cluster_filter=nc-prod -e snapshot_taken=true
+   ```
+5. Watch it for a day or so, then do the workers. An all-in-one cluster has none.
+   ```bash
+   uv run ansible-playbook playbooks/upgrade-k3s.yml -e cluster_filter=nc-prod -e upgrade_workers=true
+   ```
+6. Test storage, on testnode before touching `nc-prod`: on **both** StorageClasses, create a
+   small volume, write a file, restart the pod, and read the file back. Ready ceph-csi pods
+   don't prove that a volume mounts.
+7. Delete the snapshot, and `/var/lib/rancher/k3s-upgrade-backup` on the control plane.
+
+If it stops partway, fix that node, uncordon it, and run the same command again.
+
+**Going back**, only while every worker is still on the old minor. ⚠ Not yet tested. Anything
+changed in the cluster since the snapshot is lost, and on an all-in-one node so is app data on
+its own disk. Roll the VM back to the snapshot in Proxmox, and put the old version back in
+`inventory/nodes.yml`. Without a snapshot, restore the playbook's copy on the control plane:
+
+```bash
+sudo -i      # the backup is readable by root only
+systemctl stop k3s systemd-sysupdate.timer
+ls /var/lib/rancher/k3s-upgrade-backup
+old=/var/lib/rancher/k3s-upgrade-backup/<the one from before the upgrade>
+mv /var/lib/rancher/k3s/server/db /var/lib/rancher/k3s/server/db.failed
+cp -a "$old/db" /var/lib/rancher/k3s/server/db
+ln -sfn /opt/extensions/k3s/k3s-v1.36.8+k3s1-x86-64.raw /etc/extensions/k3s.raw
+sed -i 's/-C k3s-v1.37 update/-C k3s-v1.36 update/' /etc/systemd/system/systemd-sysupdate.service.d/k3s.conf
+systemctl reboot
+```
+
 ## Patching a Proxmox host
 
 Floating VMs (`ha: true`) move off and come back by themselves. Maintenance mode

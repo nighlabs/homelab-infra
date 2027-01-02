@@ -1,0 +1,216 @@
+---
+# Upgrade k3s in place, one node at a time (ADR-0052). Moves ONE cluster to the
+# version inventory/nodes.yml gives it (`k3s_version:`, else k3s_version_default).
+# Patches don't need this: nodes fetch those themselves (ADR-0030).
+#
+# ⚠ UNTESTED on a real cluster. Run it on testnode first.
+#
+#   1. Checks only, changes nothing:
+#        ansible-playbook playbooks/upgrade-k3s.yml -e cluster_filter=nc-prod -e check_only=true
+#   2. The control plane, after a Proxmox snapshot of its VM:
+#        ansible-playbook playbooks/upgrade-k3s.yml -e cluster_filter=nc-prod -e snapshot_taken=true
+#   3. Later, once you trust it, the workers:
+#        ansible-playbook playbooks/upgrade-k3s.yml -e cluster_filter=nc-prod -e upgrade_workers=true
+#
+# Steps 2 and 3 are separate runs on purpose: until a worker moves, going back
+# only involves the control plane. Rollback: ../README.md, "Upgrading k3s".
+#
+# Stops at the first problem. Safe to run again: finished nodes are skipped.
+# Needs the cluster's kubeconfig and SSH to its nodes, but not 1Password.
+- name: Check the cluster and pick the nodes
+  hosts: localhost
+  gather_facts: false
+  vars_files:
+    - ../inventory/nodes.yml
+  vars:
+    check_only: false
+    snapshot_taken: false
+    upgrade_workers: false
+    # The oldest Calico tested with each Kubernetes minor. Add a line, from
+    # Calico's requirements page, before moving to a new minor.
+    min_calico:
+      v1.36: "3.32.1"
+      v1.37: "3.33.0"
+  tasks:
+    - name: Require exactly one cluster
+      ansible.builtin.assert:
+        that:
+          - cluster_filter | string | length > 0
+          - target_clusters | length == 1
+        fail_msg: "Pass -e cluster_filter=<cluster>, one of: {{ clusters.keys() | list | join(', ') }}."
+        quiet: true
+
+    - name: Work out the target version
+      ansible.builtin.set_fact:
+        cluster_name: "{{ target_clusters[0] }}"
+        target_version: "{{ clusters[target_clusters[0]].k3s_version | default(k3s_version_default) }}"
+        kubectl: "kubectl --kubeconfig {{ kubeconfig_dir }}/{{ target_clusters[0] }}.config --request-timeout=20s"
+
+    - name: Read the nodes, Calico's version, and the API server's metrics
+      ansible.builtin.command: "{{ kubectl }} {{ item }}"
+      loop:
+        - get nodes -o json
+        - get clusterinformations.crd.projectcalico.org default -o jsonpath={.spec.calicoVersion}
+        - get --raw /metrics
+      register: reads
+      changed_when: false
+      no_log: true   # Not secret, just megabytes of output.
+
+    - name: Combine the node map with what is running
+      vars:
+        match: "{{ (reads.results[0].stdout | from_json)['items'] | selectattr('metadata.name', 'equalto', item.key) | list }}"
+      ansible.builtin.set_fact:
+        cluster_nodes: >-
+          {{ cluster_nodes | default([]) + [{
+               'name': item.key,
+               'server': item.value.role in ['all-in-one', 'server', 'control-plane'],
+               'found': match | length == 1,
+               'version': (match | first).status.nodeInfo.kubeletVersion if match else '',
+               'ip': ((match | first).status.addresses | selectattr('type', 'equalto', 'InternalIP') | first).address if match else '',
+               'ready': ((match | first).status.conditions | selectattr('type', 'equalto', 'Ready') | first).status == 'True' if match else false,
+               'cordoned': (match | first).spec.unschedulable | default(false) if match else false
+             }] }}
+      loop: "{{ clusters[cluster_name].nodes | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+
+    - name: Every node must be present, Ready and not cordoned
+      ansible.builtin.assert:
+        that:
+          - item.found
+          - item.ready
+          - not item.cordoned
+        fail_msg: >-
+          {{ item.name }} is missing, not Ready, or cordoned. If an earlier run
+          stopped here, finish that node by hand first.
+        quiet: true
+      loop: "{{ cluster_nodes }}"
+      loop_control:
+        label: "{{ item.name }} {{ item.version }}"
+
+    # Kubernetes supports one minor at a time, and a downgrade needs a restore.
+    - name: The target must be newer, by one minor at most
+      vars:
+        from: "{{ item.version | regex_replace('^v', '') }}"
+        to: "{{ target_version | regex_replace('^v', '') }}"
+      ansible.builtin.assert:
+        that:
+          - to is version(from, '>=')
+          - to.split('.')[0] == from.split('.')[0]
+          - (to.split('.')[1] | int) - (from.split('.')[1] | int) <= 1
+        fail_msg: "{{ item.name }} runs {{ item.version }}; cannot go to {{ target_version }} in one step."
+        quiet: true
+      loop: "{{ cluster_nodes }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Calico must be tested with the target
+      vars:
+        needs: "{{ min_calico[target_version.split('.')[:2] | join('.')] | default('') }}"
+        has: "{{ reads.results[1].stdout | regex_replace('^v', '') }}"
+      ansible.builtin.assert:
+        that:
+          - needs | length > 0
+          - has is version(needs, '>=')
+        fail_msg: >-
+          {{ target_version }} needs Calico {{ needs or '(unknown: add it to min_calico)' }}
+          or newer; {{ cluster_name }} runs {{ has }}.
+        quiet: true
+
+    # Only knows about requests since the API server last started.
+    - name: Nothing may be using an API the target removes
+      vars:
+        removed: >-
+          {{ reads.results[2].stdout_lines
+             | select('match', '^apiserver_requested_deprecated_apis.*removed_release="1[.][0-9]+"') | list }}
+        gone: >-
+          {{ removed | map('regex_search', 'removed_release="1[.]([0-9]+)"', '\1') | map('first') | map('int')
+             | select('le', target_version.split('.')[1] | int) | list }}
+      ansible.builtin.assert:
+        that:
+          - gone | length == 0
+        fail_msg: "Still in use, with the version that removes each one: {{ removed | join('; ') }}"
+        quiet: true
+
+    - name: Pick this run's nodes
+      vars:
+        behind: "{{ cluster_nodes | rejectattr('version', 'equalto', target_version) | list }}"
+      ansible.builtin.set_fact:
+        servers_behind: "{{ behind | selectattr('server') | list }}"
+        picked: "{{ behind | rejectattr('server') | list if upgrade_workers | bool else behind | selectattr('server') | list }}"
+
+    - name: The control plane goes first
+      ansible.builtin.assert:
+        that:
+          - servers_behind | length == 0
+        fail_msg: "Upgrade the control plane first: run this without upgrade_workers."
+        quiet: true
+      when: upgrade_workers | bool
+
+    - name: Show the plan
+      ansible.builtin.debug:
+        msg: >-
+          {{ cluster_name }} to {{ target_version }}:
+          {{ picked | map(attribute='name') | join(', ') if picked else 'nothing to do in this step' }}
+
+    - name: The control plane needs a snapshot to go back to
+      ansible.builtin.assert:
+        that:
+          - snapshot_taken | bool
+        fail_msg: >-
+          Take a Proxmox snapshot of {{ servers_behind | map(attribute='name') | join(', ') }},
+          then add -e snapshot_taken=true.
+        quiet: true
+      when:
+        - not (check_only | bool)
+        - not (upgrade_workers | bool)
+        - picked | length > 0
+
+    - name: Add the nodes to this run
+      ansible.builtin.add_host:
+        name: "{{ item.name }}"
+        groups: "{{ ['k3s_check'] + (['k3s_upgrade'] if item in picked and not (check_only | bool) else []) }}"
+        ansible_host: "{{ item.ip }}"
+        ansible_user: "{{ node_user }}"
+        # Rebuilt nodes get new host keys; same choice as bootstrap-cluster.yml.
+        ansible_ssh_common_args: "-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no"
+        kubectl: "{{ kubectl }}"
+        is_server: "{{ item.server }}"
+        multi_node: "{{ cluster_nodes | length > 1 }}"
+        from_version: "{{ item.version }}"
+        k3s_version: "{{ target_version }}"
+        k3s_minor: "{{ target_version.split('.')[:2] | join('.') }}"
+      loop: "{{ cluster_nodes }}"
+      loop_control:
+        label: "{{ item.name }}"
+      changed_when: false
+
+# A waiting OS or k3s patch would land in the same reboot, and kured could take
+# a second node down mid-upgrade. Checked on every node, not just this run's.
+- name: Check that no node is waiting to reboot
+  hosts: k3s_check
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Look for a pending reboot
+      ansible.builtin.raw: >-
+        if test -e /run/reboot-required || sudo update_engine_client -status 2>/dev/null | grep -q NEED_REBOOT;
+        then echo waiting; else echo clear; fi
+      register: pending
+      changed_when: false
+
+    - name: Stop if one is waiting
+      ansible.builtin.assert:
+        that:
+          - "'clear' in pending.stdout"
+        fail_msg: "{{ inventory_hostname }} has an update waiting for a reboot. Let kured do it first (ADR-0030)."
+        quiet: true
+
+- name: Upgrade one node at a time
+  hosts: k3s_upgrade
+  gather_facts: false
+  serial: 1
+  any_errors_fatal: true
+  tasks:
+    - name: Upgrade this node
+      ansible.builtin.include_tasks: tasks/upgrade-k3s-node.yml

@@ -125,9 +125,10 @@ is the durable store for everything; the split is about *who reads it when*
   normally*. Fixed from operator v1.42.1 (Calico v3.32.1 ships v1.42.3); the
   repo's workaround ClusterRole was retired on 2026-10-04.
 - **Keep k3s on a supported Kubernetes minor.** Upstream maintains only the
-  latest three. Bump via `k3s_version_default` + re-provision (never sequential
-  in-place upgrades while the cluster is disposable). Don't run ahead of the
-  CNI's supported Kubernetes.
+  latest three. Minors go in place with `ansible/playbooks/upgrade-k3s.yml`:
+  one at a time, control plane first, testnode before `nc-prod`
+  (`0052-k3s-minor-upgrades-in-place.md`). Don't run ahead of the CNI's
+  supported Kubernetes.
 - **No DHCP anywhere in cluster networking.** All node addressing is static,
   defined in Ignition, sourced from `ansible/inventory/nodes.yml`
   (`0017-static-addressing-no-dhcp.md`).

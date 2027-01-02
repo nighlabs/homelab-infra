@@ -81,6 +81,7 @@ Rules:
 | [0049](0049-flux-manages-its-own-install.md) | 2027-01-01 | Flux manages its own install after Ansible primes it; patches stay automatic | Accepted, verified |
 | [0050](0050-alerts-to-matrix-with-an-outside-heartbeat.md) | 2027-01-01 | Alerts go to Matrix, and an outside service notices silence | **Proposed**; a first step ahead of 0014 |
 | [0051](0051-daily-image-scan-for-urgent-cves.md) | 2027-01-01 | A daily scan of running images, reporting only urgent CVEs | **Proposed** |
+| [0052](0052-k3s-minor-upgrades-in-place.md) | 2027-01-01 | k3s minor versions are upgraded in place, control plane first | Accepted — not yet run on a cluster; replaces 0019's re-provision rule |
 
 ### Open questions without a record yet
 
