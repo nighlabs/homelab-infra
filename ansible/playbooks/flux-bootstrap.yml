@@ -4,15 +4,16 @@
 # Flux from Git.
 #
 # What it does, per cluster:
-#   1. helm-installs the flux-operator into flux-system.
+#   1. helm-installs the flux-operator into flux-system, from gitops/flux/.
 #   2. Applies ONE SYNC-LESS FluxInstance CR, which installs the Flux controllers
 #      but generates NO source of its own (spec.sync can't express the signature
-#      gate, so it's omitted).
+#      gate, so it's omitted). Steps 1 and 2 are skipped once Flux has adopted
+#      both (ADR-0049); -e flux_force_prime=true repeats them, for recovery.
 #   3. After verifying the strict-substitution gate, SEEDS the signed source:
 #      a committed OCIRepository (cosign spec.verify) + a root flux-system
 #      Kustomization, which Flux then adopts and drift-corrects.
-#   4. Waits for the OCIRepository to pull+verify, then for the three committed
-#      entrypoint Kustomizations — crds -> infrastructure -> apps — to reconcile,
+#   4. Waits for the OCIRepository to pull+verify, then for the committed
+#      entrypoint Kustomizations — flux, crds, infrastructure, apps — to reconcile,
 #      which is where Flux ADOPTS the Calico CRDs / Helm release / BGP CRs that
 #      bootstrap-cluster.yml primed.
 #

@@ -2,7 +2,7 @@
 
 Flux-managed cluster state. `ansible/playbooks/bootstrap-cluster.yml` primes
 Calico from these files; `ansible/playbooks/flux-bootstrap.yml` then installs
-the flux-operator and seeds the source + root Kustomization committed here, and
+the flux-operator from `flux/` and seeds the source + root Kustomization committed here, and
 from that point **changes arrive through the signed artifact, not through
 Ansible**. Repo-wide guardrails (no MetalLB, no second Ceph, no CGNAT CIDRs, no
 DHCP, nothing secret in Git) apply here too — root `CLAUDE.md`. Why anything is
@@ -33,17 +33,19 @@ the way it is: `../docs/decisions/` (ADR-NNNN). What's been verified when:
 - The package is **public**, so there is no pull secret. If it ever goes
   private: a 1Password-sourced Secret + `spec.secretRef` on the `OCIRepository`.
 
-## Layout (four tiers)
+## Layout (four tiers, plus Flux itself)
 
 ```
 deployment/<cluster>/     # Flux entrypoints — the ONE path Flux is told about
   source.yaml               #   OCIRepository flux-system (signed, verified)
   sync.yaml                 #   root Kustomization flux-system -> ./deployment/<cluster>
+  flux.yaml                 #   -> ./flux            (prune: false, wait: true, no dependsOn, no postBuild)
   crds.yaml                 #   -> ./crds            (prune: false, wait: true, no postBuild)
   infrastructure.yaml       #   -> ./infrastructure  (dependsOn crds, postBuild cluster-topology)
   infrastructure-config.yaml#   -> ./infrastructure-config (dependsOn infrastructure, postBuild)
   apps.yaml                 #   -> ./apps/<cluster>  (dependsOn infrastructure-config, postBuild)
-  kustomization.yaml        #   lists all six — adding a tier is a visible diff
+  kustomization.yaml        #   lists all seven — adding a tier is a visible diff
+flux/                     # Flux's OWN install (ADR-0049): operator chart source + HelmRelease, FluxInstance
 crds/                     # CRDs that must be Established BEFORE controllers
   calico/                   #   vendored, server-side applied (v3.32 chart carries no CRDs; 3 exceed the CSA limit)
   gateway-api/              #   vendored standard-channel bundle (belongs to NO chart; httproutes exceeds the CSA limit)
@@ -80,7 +82,7 @@ apps/                     # workloads only (none yet)
   `infrastructure`, so nothing reconciles before the controllers are Ready.
   Ordering *within* a tier is Flux `dependsOn` between HelmReleases /
   Kustomizations.
-- **`crds/` and `infrastructure*/` are shared by every cluster; `apps/` is
+- **`flux/`, `crds/` and `infrastructure*/` are shared by every cluster; `apps/` is
   not.** Some apps must never run twice (one identity, one dataset), so each
   cluster lists its own. Adding an app to `base/` alone deploys nothing.
 - ⚠ **`wait: true` only gates on what kstatus can SEE.** A resource with no
@@ -93,7 +95,7 @@ apps/                     # workloads only (none yet)
   that tier's gate genuinely means "issuance worked". Don't generalise from it:
   before relying on `wait: true`, check the resource actually reports status.
 - **`postBuild.substituteFrom` is on `infrastructure`, `infrastructure-config`
-  and `apps`, deliberately not on `crds` or the root.** kustomize-controller only runs substitution when
+  and `apps`, deliberately not on `flux`, `crds` or the root.** kustomize-controller only runs substitution when
   `spec.postBuild` is set; leaving it off `crds` keeps ~5 MB of generated CRD
   text from being scanned and, under the strict gate, from hard-failing the
   tier everything depends on. `apps` has the block *before* it has any
@@ -122,12 +124,29 @@ AddonManager would fight Flux, and deleting the manifest prunes Calico).
   `bootstrap-cluster.yml` too, or the literal `${var}` is applied. Never use plain
   `kustomize build` for this; it leaves the placeholders in.
 - **Keep the dual-applied set small.** It is exactly the items above plus the
-  Flux root. Everything else is Flux-only.
+  Flux root and Flux's own install (below). Everything else is Flux-only.
 - A healthy adoption is *boring*: HelmRelease Ready, no Calico pod restarts,
   BGP session stays up. If the HelmRelease sticks not-Ready, diff `values.yaml`
   against `helm -n tigera-operator get values tigera-operator`.
 - ADR-0029 (Proposed) would replace the Helm half with a manifest install and
   dissolve the release-identity matching entirely.
+
+## Flux's own install (ADR-0049)
+
+`flux/` holds the flux-operator release and the `FluxInstance`. Ansible applies them
+once on a new cluster, reading the version and values from these files; Flux owns them
+after that.
+
+- **Patches install themselves** within `distribution.version` (`2.9.x`), on every
+  cluster, without going through Git. The running version is in
+  `kubectl -n flux-system get fluxinstance flux`.
+- **The operator version and the Flux minor change here**, through testnode and
+  `gitops-promote`. ⚠ A Flux minor is one-way: the operator refuses to downgrade, so
+  promoting an older artifact does not undo it.
+- ⚠ **Never delete the `FluxInstance` or the operator HelmRelease, and keep
+  `prune: false`.** Either deletion breaks or uninstalls Flux, and Git can't fix that.
+- If Flux can't apply its own fix, run `flux-bootstrap.yml` with
+  `-e flux_force_prime=true`.
 
 ## The CRD tier (ADR-0020)
 
@@ -205,7 +224,8 @@ spec:
 - ⚠ **An undefined `${var}` substitutes to the empty string and reconciles
   SUCCESSFULLY** — `peerIP: ""`, applied, reported healthy. The
   kustomize-controller gate `StrictPostBuildSubstitutions=true` is what turns
-  that into a failure; `flux-bootstrap.yml` patches it in and asserts it
+  that into a failure; `flux/fluxinstance.yaml` sets it and
+  `flux-bootstrap.yml` asserts it
   landed. Check locally with `flux envsubst --strict`.
 - **`${...}` inside a comment in a `configMapGenerator` file survives** —
   the file is embedded as data, comments and all — and fails the reconcile

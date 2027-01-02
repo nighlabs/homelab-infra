@@ -19,11 +19,12 @@ kind: Kustomization
 #
 # kustomize-controller would auto-generate an equivalent kustomization.yaml if
 # this file were absent, which is exactly why it's here: with it, adding a
-# fourth tier is a visible one-line diff instead of a directory listing quietly
+# tier is a visible one-line diff instead of a directory listing quietly
 # changing what Flux applies.
 resources:
   - source.yaml
   - sync.yaml
+  - flux.yaml
   - crds.yaml
   - infrastructure.yaml
   - infrastructure-config.yaml

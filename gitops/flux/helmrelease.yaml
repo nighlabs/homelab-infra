@@ -1,0 +1,29 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: flux-operator
+  namespace: flux-system
+spec:
+  interval: 1h
+  # ⚠ releaseName + namespace are the adoption key: they must match the release
+  # Ansible installed, which reads both from here.
+  releaseName: flux-operator
+  chartRef:
+    kind: OCIRepository
+    name: flux-operator
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  # Placement only (ADR-0048: the operator is cluster-admin, so it stays off the
+  # workers). Flux's own settings belong in fluxinstance.yaml. The chart templates
+  # its CRDs and marks them `keep`, so an uninstall would not delete them.
+  values:
+    nodeSelector:
+      node-role.kubernetes.io/control-plane: "true"
+    tolerations:
+      - key: node-role.kubernetes.io/control-plane
+        operator: Exists
+        effect: NoSchedule

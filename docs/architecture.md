@@ -312,7 +312,7 @@ in dependency order:
 | `build-template.yml` | download the Flatcar proxmoxve image → import → convert to template (idempotent) |
 | `provision-nodes.yml` | per node: render Butane with Jinja2 from the node map → `butane --strict` → upload the `.ign` snippet (SSH) → clone the template, pin MACs, attach disk + `cicustom` (API) → boot → wait for SSH → destroy the snippet |
 | `bootstrap-cluster.yml` | per cluster: wait for k3s `/readyz`, fetch + rewrite the kubeconfig, seed the `cluster-topology`, platform and ESO-token Secrets, prime Calico's CRDs, the tigera-operator release and the BGP CRs, wait for Ready |
-| `flux-bootstrap.yml` | helm-install the flux-operator, apply a sync-less `FluxInstance`, seed the `OCIRepository` + root `Kustomization`, wait for the tiers to go Ready |
+| `flux-bootstrap.yml` | on a new cluster, install the flux-operator and a sync-less `FluxInstance` from `gitops/flux/`; seed the `OCIRepository` + root `Kustomization`, wait for the tiers to go Ready |
 
 - **Auth:** a scoped `ansible@pve` API token (never `root@pam`) for the VM
   lifecycle, plus a `provisioner` SSH user with sudo scoped to `qm` and the
@@ -424,7 +424,8 @@ about *who reads it, when*:
   `cert-manager` and `ceph-csi` namespaces.
 - **Undefined `${var}` substitutes to the empty string and reconciles green.**
   The kustomize-controller feature gate `StrictPostBuildSubstitutions=true` is
-  mandatory and asserted by `flux-bootstrap.yml`.
+  mandatory: set in `gitops/flux/fluxinstance.yaml` and asserted by
+  `flux-bootstrap.yml`.
 - **SOPS/age only where substitution can't go** (whole blocks/lists, or values
   needed at kustomize-*build* time). Not used yet.
 
@@ -432,12 +433,13 @@ about *who reads it, when*:
 
 [ADR-0008](decisions/0008-flux-via-flux-operator.md),
 [ADR-0028](decisions/0028-gitops-delivery-signed-oci-syncless-fluxinstance.md),
-[ADR-0016](decisions/0016-calico-ansible-primes-flux-adopts.md).
+[ADR-0016](decisions/0016-calico-ansible-primes-flux-adopts.md),
+[ADR-0049](decisions/0049-flux-manages-its-own-install.md).
 
-- **Flux `2.9.x`**, installed by the **Flux Operator** (chart `0.58.0`), which
-  is helm-installed by Ansible as the last provisioning step. The operator pins
-  and auto-upgrades Flux within the minor and applies the strict-substitution
-  patch.
+- **Flux `2.9.x`**, installed by the **Flux Operator** (chart `0.58.0`).
+  Ansible installs both as the last provisioning step, and Flux then manages them
+  itself from `gitops/flux/`. Flux patches install themselves; operator upgrades and
+  Flux minors arrive through Git like everything else.
 - **The source is a cosign-signed OCI artifact, not the Git branch.** CI
   (`.github/workflows/gitops-artifact.yml`) builds `gitops/` into
   `oci://ghcr.io/nighlabs/homelab-infra/gitops` and signs it keyless via the
@@ -451,10 +453,12 @@ about *who reads it, when*:
   Ansible seeds the `OCIRepository` + root `Kustomization`, both committed
   *inside* the path the root reconciles (`gitops/deployment/<cluster>/`), so
   Flux adopts and then drift-corrects them.
-- **Layout — four tiers**, reconciled in `dependsOn` order (see `gitops/CLAUDE.md`):
+- **Layout — four tiers**, reconciled in `dependsOn` order, plus `flux`, which
+  stands alone (see `gitops/CLAUDE.md`):
 
   ```
   gitops/deployment/<cluster>/  Flux entrypoints: source.yaml, sync.yaml, one file per tier
+  gitops/flux/                  Flux's own install: operator release, FluxInstance (never pruned)
   gitops/crds/                  CRDs that must be Established before controllers (vendored: Calico, Gateway API, ceph-csi)
   gitops/infrastructure/        controllers: calico, calico-bgp, nginx-gateway-fabric, cert-manager, ceph-csi, external-secrets
   gitops/infrastructure-config/ their custom resources: issuers + certificate, StorageClasses, secret stores
@@ -471,7 +475,7 @@ about *who reads it, when*:
   definition* (one `values.yaml`, one vendored CRD file, the same BGP
   manifests), and Flux's first reconcile is an adoption with no diff. The
   dual-applied set is deliberately small: Calico's values, the CRDs, the BGP CRs,
-  and the Flux root. Everything else is Flux-only.
+  the Flux root and Flux's own install. Everything else is Flux-only.
 
 ### 3.8 Workloads (the non-GPU tier)
 

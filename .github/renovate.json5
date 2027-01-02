@@ -34,6 +34,7 @@
       description: "Any version with a '# renovate:' marker on the line above",
       managerFilePatterns: [
         "/^gitops/infrastructure/.+\\.yaml$/",
+        "/^gitops/flux/.+\\.yaml$/",
         "/^ansible/inventory/group_vars/all/vars\\.yml$/",
         "/^scripts/vendor-versions\\.env$/",
       ],
@@ -48,14 +49,14 @@
     { matchDepNames: ["flux-operator"], separateMinorPatch: false },
     { matchManagers: ["github-actions"], separateMinorPatch: false },
 
-    // --- Weekly bundle: every patch, plus minors that can't touch the cluster ---
+    // --- Weekly bundle: every patch, plus flux-operator and Actions minors ---
     {
       matchUpdateTypes: ["patch", "digest", "pin", "pinDigest"],
       groupName: "weekly patches",
     },
     {
-      // flux-operator is 0.x with a minor every week or two, and only reaches a
-      // cluster through flux-bootstrap.yml. Actions never reach one.
+      // flux-operator is 0.x with a minor every week or two, so a PR each would be
+      // noise. Like the rest of the bundle it runs on testnode before promotion.
       // The slug is what the rule above produces (separateMinorPatch prefixes
       // `patch-`); without it these land in a second weekly PR.
       matchDepNames: ["flux-operator"],
@@ -111,8 +112,12 @@
       prBodyNotes: ["**k3s:** only sets the version for newly built nodes. Running nodes update themselves within the minor and switch at their next reboot."],
     },
     {
-      matchDepNames: ["flux-operator", "flux-distribution"],
-      prBodyNotes: ["**Flux:** merging does not change a running cluster. Run `ansible/playbooks/flux-bootstrap.yml` afterwards."],
+      matchDepNames: ["flux-operator"],
+      prBodyNotes: ["**flux-operator:** Flux upgrades its own installer. Before promoting, check on testnode that the `flux` Kustomization and the `flux` FluxInstance are Ready. If Flux can't recover by itself: `flux-bootstrap.yml -e flux_force_prime=true`."],
+    },
+    {
+      matchDepNames: ["flux-distribution"],
+      prBodyNotes: ["**Flux minor:** one-way, the operator refuses to downgrade a minor. Read the release notes for removed APIs, and let it run on testnode before promoting. Patches don't come through here; the operator installs them itself."],
     },
   ],
 }

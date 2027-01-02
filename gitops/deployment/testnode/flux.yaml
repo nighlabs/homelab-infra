@@ -1,0 +1,26 @@
+# Flux entrypoint for Flux's own install: the flux-operator release and the
+# FluxInstance (ADR-0049). Ansible primes both on a new cluster; this adopts them.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: flux
+  namespace: flux-system
+spec:
+  interval: 30m
+  retryInterval: 2m # after a failure; without it, retries wait a full interval
+  # Artifact-root-relative — no ./gitops prefix (see sync.yaml).
+  path: ./flux
+  # ⚠ prune: false — DELIBERATE. Pruning the FluxInstance or the operator release
+  # uninstalls Flux, and nothing in Git could bring it back. Removing either is a
+  # manual act. It also makes deleting this Kustomization leave both in place.
+  prune: false
+  # A Flux upgrade can restart kustomize-controller during this wait. The new pod
+  # starts the reconcile again, so a brief not-Ready here is normal.
+  wait: true
+  timeout: 10m
+  # No dependsOn, and nothing depends on this: a stuck Flux upgrade must not block
+  # the other tiers, and a broken tier must not block a Flux fix.
+  # No postBuild: there are no placeholders here. Add the block with the first one.
+  sourceRef:
+    kind: OCIRepository
+    name: flux-system
