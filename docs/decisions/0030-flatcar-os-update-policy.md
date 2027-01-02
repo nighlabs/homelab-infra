@@ -1,7 +1,7 @@
 # ADR-0030: kured reboots the nodes, for OS updates and k3s patches
 
 - **Date:** 2026-08-02 (raised) · 2027-01-01 (decided)
-- **Status:** Accepted; not yet rolled out or tested
+- **Status:** Accepted, rolled out and tested on both clusters; steering web traffic away from a rebooting node is not tested yet
 - **Supersedes / related:** [ADR-0005](0005-flatcar-k3s-sysext-ignition-config-drive.md) (the design said "coordinate auto-updates with FLUO"; nothing implements it yet), [ADR-0024](0024-calico-ebpf-dataplane-no-kube-proxy.md) (eBPF results are kernel-dependent), [ADR-0004](0004-cluster-shape-kine-single-cp-proxmox-ha.md) (a single control plane makes unplanned reboots visible). Code: `ansible/roles/flatcar_vm/templates/butane.yaml.j2`, `ansible/roles/flatcar_template/tasks/main.yml`.
 
 ## Context
@@ -24,18 +24,20 @@ deliberately proved unattended reboot works — that same mechanism now means
 - **One node at a time**, with 5 minutes between nodes. If a node never comes back it keeps
   the lock and the rest stay up. To release it, remove the `weave.works/kured-node-lock`
   annotation from the `kured` DaemonSet.
+- **A rebooting `nc-prod` node is taken out of web traffic first.** pfSense spreads
+  LoadBalancer traffic over every node, so kured labels the node with
+  `node.kubernetes.io/exclude-from-external-load-balancers=true` before the drain and
+  `=false` after. Calico stops advertising from it in between.
+- **No set order.** The control plane can go first, last or in between. That is fine for OS
+  updates and k3s patches. A k3s minor needs the control plane first and does not come
+  through kured.
 - **It signals systemd instead of running privileged.** It still shares the host's process
   list and mounts `/run`, so treat it as able to control the node.
 - **Its service account can evict pods and change nodes, from every worker.** The label guard
   in ADR-0048 still stops it moving privileged controllers off the control plane.
 
-### Rollout
-
-1. Merge; Flux installs kured on `testnode`.
-2. Mask the old rebooter on running nodes, which don't re-read Ignition:
-   `sudo systemctl mask --now locksmithd`.
-3. Prove a reboot on `testnode`: create `/run/reboot-required` and watch the window.
-4. Promote, then mask on each `nc-prod` node.
+New nodes mask `locksmithd` through Ignition. Nodes built before this had it masked by hand
+on 2027-01-01 (`sudo systemctl mask --now locksmithd`).
 
 ## Before this decision
 
@@ -101,6 +103,7 @@ silent skip stops being a trap.
 - Flatcar's `flatcar-postinst` ends with `touch /run/reboot-required`, commented "for kured".
   Read in the upstream source and on all four `nc-prod` nodes. Not yet seen during a real
   OS update.
+- Both clusters rebooted a node through kured from a hand-made flag file (worklog).
 - `nc-prod` nodes check for OS updates about every 50 minutes, each on its own timer, with
   `locksmithd` running and unconfigured.
 - The only CoreDNS pod runs on `nc-prod-c1`, and both `calico-apiserver` pods on one worker,

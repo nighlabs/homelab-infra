@@ -70,6 +70,13 @@ spec:
         - op: add
           path: /spec/values/configuration/drainPodSelector
           value: kured-drain=never
+        # No other node to send traffic to, so this would only lengthen the outage.
+        - op: replace
+          path: /spec/values/configuration/preRebootNodeLabels
+          value: []
+        - op: replace
+          path: /spec/values/configuration/postRebootNodeLabels
+          value: []
   postBuild:
     substituteFrom:
       - kind: Secret

@@ -32,6 +32,12 @@ spec:
       lockReleaseDelay: 5m
       # The default waits forever. On timeout the node is uncordoned and retried.
       drainTimeout: 10m
+      # Calico stops advertising LoadBalancer routes from a node with this label, so
+      # pfSense sends web traffic elsewhere while it reboots. Calico checks the
+      # value, so "false" puts it back. The delay lets the routes withdraw first.
+      preRebootNodeLabels: [node.kubernetes.io/exclude-from-external-load-balancers=true]
+      postRebootNodeLabels: [node.kubernetes.io/exclude-from-external-load-balancers=false]
+      rebootDelay: 15s
       # No lockTtl, on purpose: a node that never comes back keeps the lock, so
       # the rest of the cluster stays up.
       # Signal systemd directly, which needs one capability instead of privileged.

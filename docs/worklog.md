@@ -13,6 +13,35 @@ and private-range ASNs are fine.
 
 ---
 
+## 2027-01-01 — kured reboots the nodes
+
+**Related:** [ADR-0030](decisions/0030-flatcar-os-update-policy.md) · #66
+
+kured is on both clusters and `locksmithd` is masked on all five nodes. `update-engine` still
+checks for updates. Both tests used a hand-made `/run/reboot-required` and a window opened by
+patching the live DaemonSet, then put back.
+
+| | testnode | nc-prod-w2 |
+|---|---|---|
+| Drain | skipped | 17 s |
+| Trigger to answering again | 47 s | 29 s |
+| Back in service (uncordoned) | 2 min 19 s after the trigger | 1 min 43 s after the trigger |
+| Lock released | 5 min later | 5 min later |
+
+- **Disruption budgets hold.** `nc-prod-w2` ran both `calico-apiserver` pods. kured was refused
+  the second until the first was running on another node, then rebooted.
+- **Web traffic was not clean.** 5 of 317 HTTPS checks failed over about 35 s, although no
+  gateway pod ran on that node. pfSense balances over every node and kept using this one.
+  Fix: label the node out of LoadBalancer advertisement before the drain. To be tested.
+- **The unmount warning is harmless.** `/var/lib/rancher` reports "target is busy" at shutdown
+  because container processes outlive k3s. Neither disk needed recovery on the next boot.
+- **kured is slow to start by design.** It waits up to 90 s, then up to 1.5 times `period`,
+  before its first check: 9 minutes at most with our settings.
+- **CoreDNS had one copy, on the control plane.** It now gets two, on separate nodes, except
+  on an all-in-one cluster. k3s leaves the count unset, so Flux owns only that field.
+
+---
+
 ## 2027-01-01 — Flux 2.10 and cert-manager 1.22 on both clusters
 
 **Related:** [ADR-0049](decisions/0049-flux-manages-its-own-install.md) · [ADR-0013](decisions/0013-ingress-certs-dns-external-access.md) · #63 · #64
