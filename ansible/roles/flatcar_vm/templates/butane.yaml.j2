@@ -156,6 +156,10 @@ systemd:
         ExecStart=/usr/bin/systemctl --no-block start {{ k3s_unit }}.service
         [Install]
         WantedBy=multi-user.target
+    # kured does the reboots (ADR-0030). Left running, locksmithd reboots as soon
+    # as an OS update is ready, without draining. update-engine still installs them.
+    - name: locksmithd.service
+      mask: true
     # Periodic update check for the pinned k3s minor (patch releases only).
     - name: systemd-sysupdate.timer
       enabled: true

@@ -34,3 +34,5 @@ resources:
   # cert-manager or on storage. The chart installs its own CRDs (ADR-0039); the
   # ClusterSecretStores and ExternalSecrets are in ../infrastructure-config.
   - external-secrets
+  # Reboots nodes for OS updates and k3s patches, drained and one at a time (ADR-0030).
+  - kured

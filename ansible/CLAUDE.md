@@ -278,10 +278,9 @@ Each of these produced a *silent-wrong* result, not a loud failure.
   no user copy anywhere). Options if we act: an opt-in
   `kubeconfig_cleanup_local` flag, or a deliberate `clean-kubeconfig.yml` —
   never a silent step in provisioning.
-- **Flatcar OS update policy** is unset (ADR-0030, Open) — nodes auto-update
-  and reboot on their own schedule. Record OS + kernel with any test result.
-  Cheap mitigation not yet done: a `flatcar_template_force` flag so a template
-  rebuild isn't a manual `qm destroy 9000`.
+- **A `flatcar_template_force` flag** so a template rebuild isn't a manual
+  `qm destroy 9000`. Nodes still update their OS on their own (kured times the
+  reboot, ADR-0030), so record OS + kernel with any test result.
 - **`MatchPattern=` in `[Target]`** of `k3s-sysupdate.conf.j2` — sysupdate logs
   a harmless "lacks MatchPattern" warning each run; adding it explicitly
   silences it and drops the reliance on a default.

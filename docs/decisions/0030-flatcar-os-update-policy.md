@@ -1,7 +1,7 @@
-# ADR-0030: Flatcar auto-update/reboot policy is unset — the default is in force
+# ADR-0030: kured reboots the nodes, for OS updates and k3s patches
 
-- **Date:** 2026-08-02 (raised)
-- **Status:** **Open** — decide before there is Ceph-backed state
+- **Date:** 2026-08-02 (raised) · 2027-01-01 (decided)
+- **Status:** Accepted; not yet rolled out or tested
 - **Supersedes / related:** [ADR-0005](0005-flatcar-k3s-sysext-ignition-config-drive.md) (the design said "coordinate auto-updates with FLUO"; nothing implements it yet), [ADR-0024](0024-calico-ebpf-dataplane-no-kube-proxy.md) (eBPF results are kernel-dependent), [ADR-0004](0004-cluster-shape-kine-single-cp-proxmox-ha.md) (a single control plane makes unplanned reboots visible). Code: `ansible/roles/flatcar_vm/templates/butane.yaml.j2`, `ansible/roles/flatcar_template/tasks/main.yml`.
 
 ## Context
@@ -12,9 +12,32 @@ auto-update-and-reboot is in force. The VM shell's definition of done
 deliberately proved unattended reboot works — that same mechanism now means
 **nodes move to new stable on their own schedule**.
 
-## Current state (no decision yet)
+## Decision
 
-The default stays, knowingly, while the cluster is disposable.
+**kured reboots every node. `locksmithd` is masked; `update-engine` keeps installing updates.**
+
+| | `testnode` | `nc-prod` |
+|---|---|---|
+| Window (Eastern) | 3-6 AM, any night | 3-6 AM, Sundays |
+| Drain | skipped, an all-in-one node has nowhere to move pods | yes; after 10 min, give up, uncordon and retry |
+
+- **One node at a time**, with 5 minutes between nodes. If a node never comes back it keeps
+  the lock and the rest stay up. To release it, remove the `weave.works/kured-node-lock`
+  annotation from the `kured` DaemonSet.
+- **It signals systemd instead of running privileged.** It still shares the host's process
+  list and mounts `/run`, so treat it as able to control the node.
+- **Its service account can evict pods and change nodes, from every worker.** The label guard
+  in ADR-0048 still stops it moving privileged controllers off the control plane.
+
+### Rollout
+
+1. Merge; Flux installs kured on `testnode`.
+2. Mask the old rebooter on running nodes, which don't re-read Ignition:
+   `sudo systemctl mask --now locksmithd`.
+3. Prove a reboot on `testnode`: create `/run/reboot-required` and watch the window.
+4. Promote, then mask on each `nc-prod` node.
+
+## Before this decision
 
 - **Consequence for testing:** you cannot pin the tested OS by controlling the
   template; the node walks away from it. That matters most for eBPF — its
@@ -34,15 +57,36 @@ The default stays, knowingly, while the cluster is disposable.
 
 ## Options
 
-- **Leave the default** — fine while disposable, and why the DoD tested it.
-  It stops being fine once there's Ceph-backed state on a single control-plane
-  node: an unplanned CP reboot is an API blip plus whatever the workloads
-  notice.
-- **k8s-aware drain-then-reboot** — the Flatcar Update Operator (FLUO), as the
-  original design intended, so reboots cordon/drain first. Costs a controller
-  and needs ≥2 nodes to be meaningful.
-- **`reboot-strategy: off`** — **don't.** That trades unplanned reboots for
-  unpatched nodes.
+Two things ask for a reboot: a Flatcar OS update, and a k3s patch pulled by
+`systemd-sysupdate`. Both create `/run/reboot-required`. By default `locksmithd` acts on
+the OS update only, as soon as it is ready, and nothing acts on the flag.
+
+| | Drains first | One node at a time | Reboot window | Sees k3s patches | Adds |
+|---|---|---|---|---|---|
+| **Default** (locksmithd) | no | no | no | no | nothing |
+| **locksmithd with windows** | no | only by giving each node its own window | yes | no | Ignition settings |
+| **FLUO** (Flatcar's operator) | yes | yes | yes | **no**, it listens to the OS updater only | controller + DaemonSet |
+| **kured** | yes | yes, with a lock in the Kubernetes API | yes, with days and time zone | **yes**, it watches the flag file | DaemonSet with host access |
+| **Reboots off** | – | – | – | – | unpatched nodes; rejected |
+
+system-upgrade-controller is not an alternative: it upgrades k3s by replacing the binary,
+which here lives in a read-only sysext image.
+
+**Chosen: kured**, because it is the only one that covers both kinds of update.
+
+What kured needs here:
+
+- **`locksmithd` masked on every node**, or it reboots the node before kured can drain it.
+  Ignition covers new nodes; running nodes need it applied once. `update-engine` stays on.
+- **It must run on the control plane too**, so it needs a toleration for that taint.
+- **testnode cannot drain.** Calico's disruption budget waits for a replacement pod, which
+  has nowhere to go on a single node. Draining is skipped there, so pods stop with the
+  node, as they do today. `testnode` therefore never proves the drain itself.
+- **testnode first is a matter of timing, not a guarantee.** Nodes download updates
+  themselves, so the order comes from the reboot days: testnode nightly, `nc-prod` weekly.
+
+What kured does not fix: a control-plane reboot is still a short API outage, and single-replica
+workloads still restart when their node drains.
 
 ## Cheap mitigation available now
 
@@ -52,5 +96,15 @@ silent skip stops being a trap.
 
 ## Evidence
 
-Nothing decided; nothing to verify. The silent-skip behaviour and the missing
-update config were both observed on 2026-08-02.
+2027-01-01:
+
+- Flatcar's `flatcar-postinst` ends with `touch /run/reboot-required`, commented "for kured".
+  Read in the upstream source and on all four `nc-prod` nodes. Not yet seen during a real
+  OS update.
+- `nc-prod` nodes check for OS updates about every 50 minutes, each on its own timer, with
+  `locksmithd` running and unconfigured.
+- The only CoreDNS pod runs on `nc-prod-c1`, and both `calico-apiserver` pods on one worker,
+  so an undrained reboot of either node is felt cluster-wide.
+- A node boots in 33–40 s.
+
+2026-08-02: the silent-skip behaviour and the missing update config were both observed.

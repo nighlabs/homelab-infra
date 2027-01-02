@@ -48,6 +48,19 @@ spec:
         - op: replace
           path: /spec/values/nginx/replicas
           value: 1
+    # Any night, so updates run here before nc-prod's Sunday. No drain: an
+    # all-in-one node has nowhere to move pods, and Calico's disruption budget
+    # would block it. kured has no switch for that, so select a label no pod has.
+    - target:
+        kind: HelmRelease
+        name: kured
+      patch: |
+        - op: replace
+          path: /spec/values/configuration/rebootDays
+          value: [su, mo, tu, we, th, fr, sa]
+        - op: add
+          path: /spec/values/configuration/drainPodSelector
+          value: kured-drain=never
   postBuild:
     substituteFrom:
       - kind: Secret

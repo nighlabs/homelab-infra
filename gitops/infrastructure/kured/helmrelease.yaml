@@ -1,0 +1,49 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: kured
+  namespace: kured
+spec:
+  interval: 1h
+  releaseName: kured
+  chartRef:
+    kind: OCIRepository
+    name: kured
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    configuration:
+      # Flatcar's updater and our k3s sysupdate drop-in both create this file.
+      # ⚠ locksmithd must be masked on the node (butane.yaml.j2), or it reboots
+      # for OS updates first, without draining.
+      rebootSentinel: /run/reboot-required
+      rebootDays: [su]
+      startTime: "03:00"
+      endTime: "06:00"
+      timeZone: America/New_York
+      # A node that finds the lock taken waits a whole period to try again. The
+      # default hour would not fit four nodes in the window.
+      period: 5m
+      # Time for storage and networking to settle before the next node starts.
+      lockReleaseDelay: 5m
+      # The default waits forever. On timeout the node is uncordoned and retried.
+      drainTimeout: 10m
+      # No lockTtl, on purpose: a node that never comes back keeps the lock, so
+      # the rest of the cluster stays up.
+      # Signal systemd directly, which needs one capability instead of privileged.
+      rebootMethod: signal
+    containerSecurityContext:
+      privileged: false
+      readOnlyRootFilesystem: true
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: ["*"]
+        add: [CAP_KILL]
+    tolerations:
+      - key: node-role.kubernetes.io/control-plane
+        operator: Exists
+        effect: NoSchedule
