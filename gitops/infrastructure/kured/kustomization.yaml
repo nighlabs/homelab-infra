@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Reboots nodes that need it: drained, one at a time, inside a window (ADR-0030).
+# testnode overrides the schedule in ../../deployment/testnode/infrastructure.yaml.
+resources:
+  - namespace.yaml
+  - ocirepository.yaml
+  - helmrelease.yaml

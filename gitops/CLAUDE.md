@@ -57,6 +57,7 @@ infrastructure/           # controllers, in dependency order:
   cert-manager/             #   controller only — its CRs live a tier down
   ceph-csi-operator/        #   VENDORED manifests, not a HelmRelease (ADR-0031)
   external-secrets/         #   ESO chart (1Password SDK provider; chart installs its CRDs, ADR-0039)
+  kured/                    #   drained, one-at-a-time node reboots in a window (ADR-0030)
 infrastructure-config/    # CRs CONSUMED BY those controllers (CRDs arrive with the chart,
   cert-manager/           #   so same-pass apply fails): ClusterIssuers + wildcard Certificate
   ceph-csi/               #   CephConnection, ClientProfile, 2 Drivers, 3 StorageClasses

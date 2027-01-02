@@ -294,8 +294,9 @@ k3s runs stock with no `data-dir` override (an override broke
 - **The Ignition snippet is destroyed after first boot.** It embeds the k3s
   join token and Ignition reads it exactly once; `provision-nodes.yml` waits for
   SSH, detaches `cicustom`, then deletes the file — in that order.
-- **Auto-updates:** Flatcar's default auto-update-and-reboot is in force; a
-  k8s-aware policy (FLUO drain-then-reboot) is an open decision
+- **Auto-updates:** nodes download Flatcar updates and k3s patches themselves, and
+  **kured** reboots them: drained, one at a time, 3-6 AM Eastern, `testnode` any night
+  and `nc-prod` on Sundays. `locksmithd`, Flatcar's own rebooter, is masked
   ([ADR-0030](decisions/0030-flatcar-os-update-policy.md)).
 
 ### 3.4 Provisioning — Ansible
@@ -832,8 +833,6 @@ Tracked with status **Open** or **Proposed** in the
 
 - WireGuard or Tailscale for remote admin access
   ([ADR-0042](decisions/0042-cloudflare-by-default-no-split-dns.md)).
-- Flatcar OS update policy — default auto-reboot vs a k8s-aware drain
-  ([ADR-0030](decisions/0030-flatcar-os-update-policy.md)).
 - Dropping Helm for Calico in favour of a manifest install
   ([ADR-0029](decisions/0029-drop-helm-for-calico.md)).
 - Rendering the vendored CRDs (Calico, Gateway API, ceph-csi, ~5 MB) at OCI
