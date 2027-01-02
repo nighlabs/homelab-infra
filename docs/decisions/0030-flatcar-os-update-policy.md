@@ -1,7 +1,7 @@
 # ADR-0030: kured reboots the nodes, for OS updates and k3s patches
 
 - **Date:** 2026-08-02 (raised) · 2027-01-01 (decided)
-- **Status:** Accepted, rolled out and tested on both clusters; steering web traffic away from a rebooting node is not tested yet
+- **Status:** Accepted, rolled out and tested on both clusters
 - **Supersedes / related:** [ADR-0005](0005-flatcar-k3s-sysext-ignition-config-drive.md) (the design said "coordinate auto-updates with FLUO"; nothing implements it yet), [ADR-0024](0024-calico-ebpf-dataplane-no-kube-proxy.md) (eBPF results are kernel-dependent), [ADR-0004](0004-cluster-shape-kine-single-cp-proxmox-ha.md) (a single control plane makes unplanned reboots visible). Code: `ansible/roles/flatcar_vm/templates/butane.yaml.j2`, `ansible/roles/flatcar_template/tasks/main.yml`.
 
 ## Context
@@ -28,6 +28,9 @@ deliberately proved unattended reboot works — that same mechanism now means
   LoadBalancer traffic over every node, so kured labels the node with
   `node.kubernetes.io/exclude-from-external-load-balancers=true` before the drain and
   `=false` after. Calico stops advertising from it in between.
+- **Accepted gap:** a gateway pod stops as soon as it is evicted, so connections already on
+  their way to it are refused for about a second. A `preStop` wait would close it; not worth
+  it for a 3 AM reboot.
 - **No set order.** The control plane can go first, last or in between. That is fine for OS
   updates and k3s patches. A k3s minor needs the control plane first and does not come
   through kured.
@@ -103,7 +106,8 @@ silent skip stops being a trap.
 - Flatcar's `flatcar-postinst` ends with `touch /run/reboot-required`, commented "for kured".
   Read in the upstream source and on all four `nc-prod` nodes. Not yet seen during a real
   OS update.
-- Both clusters rebooted a node through kured from a hand-made flag file (worklog).
+- Both clusters rebooted through kured from a hand-made flag file. Taking `nc-prod-w1` out of
+  web traffic first left no failed HTTPS checks while it was down (worklog).
 - `nc-prod` nodes check for OS updates about every 50 minutes, each on its own timer, with
   `locksmithd` running and unconfigured.
 - The only CoreDNS pod runs on `nc-prod-c1`, and both `calico-apiserver` pods on one worker,

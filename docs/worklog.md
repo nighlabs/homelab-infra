@@ -13,6 +13,27 @@ and private-range ASNs are fine.
 
 ---
 
+## 2027-01-01 — Rebooting nodes leave web traffic first; CoreDNS runs two copies
+
+**Related:** [ADR-0030](decisions/0030-flatcar-os-update-policy.md) · #67 · #68
+
+Both are on both clusters. Repeated the kured test on `nc-prod-w1`, which held one of the two
+gateway pods, with three HTTPS checks a second.
+
+| | nc-prod-w2, before | nc-prod-w1, with the label |
+|---|---|---|
+| Checks failed while the node was down | 5 | 0 |
+| Checks failed as the drain started | 0, no gateway pod there | 3, all in the same second |
+| Total checks | 603 | 1656 |
+| Trigger to back in service | 1 min 43 s | 1 min 18 s |
+
+- **The one-second blip is accepted.** The evicted gateway pod stopped at once and refused
+  connections still on their way to it.
+- **CoreDNS:** two copies on two nodes, both answering. All four nodes, Calico and the Flux
+  tiers were healthy afterwards, and the Sunday schedule was put back.
+
+---
+
 ## 2027-01-01 — kured reboots the nodes
 
 **Related:** [ADR-0030](decisions/0030-flatcar-os-update-policy.md) · #66
