@@ -11,7 +11,7 @@ spec:
   # ⚠ NO leading `v`: the chart tags are bare semver, unlike the GitHub releases.
   ref:
     # renovate: datasource=github-releases depName=flux-operator packageName=controlplaneio-fluxcd/flux-operator extractVersion=^v(?<version>.+)$
-    tag: "0.58.0"
+    tag: "0.65.0"
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
