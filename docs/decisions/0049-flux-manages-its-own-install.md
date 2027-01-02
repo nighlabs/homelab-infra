@@ -68,5 +68,6 @@ both objects, and its install guide recommends upgrading the operator through Fl
 
 Worklog 2027-01-01: adopted on both running clusters with only the operator pod
 restarting, a from-scratch testnode build that ends with Flux managing itself, and a
-recovery run with the operator and helm-controller stopped. Not tested yet: an operator
-version upgrade performed by Flux, and a Flux minor upgrade.
+recovery run with the operator and helm-controller stopped. Flux then upgraded the
+operator from 0.58.0 to 0.65.0 on both clusters, from a Renovate PR. Not tested yet: a
+Flux minor upgrade.

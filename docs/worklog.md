@@ -13,6 +13,27 @@ and private-range ASNs are fine.
 
 ---
 
+## 2027-01-01 — Flux upgrades its own operator, 0.58.0 → 0.65.0
+
+**Related:** [ADR-0049](decisions/0049-flux-manages-its-own-install.md) · [ADR-0041](decisions/0041-renovate-for-pins-dependabot-for-python.md) · #61
+
+The first upgrade through the new path, and Renovate's first weekly bundle, started early
+from the dependency dashboard. It also updated the Flux CLI, cosign and registry login
+actions, so this was the first artifact built, signed and promoted with those.
+
+| Check | testnode (`latest`) | nc-prod (`stable`) |
+|---|---|---|
+| Artifact `sha256:be3303a5…` signature verified | yes | yes |
+| Operator on 0.65.0 after triggering Flux | 27 s | 24 s |
+| Flux still 2.9.6, `StrictPostBuildSubstitutions` still on | yes | yes |
+| Pods restarted | flux-operator only | flux-operator only |
+| Flux tiers Ready | 6 of 6 | 6 of 6 |
+
+**Still untested:** a Flux minor upgrade. 2.10 is available and has breaking changes to
+the default permissions.
+
+---
+
 ## 2027-01-01 — Flux manages its own install
 
 **Related:** [ADR-0049](decisions/0049-flux-manages-its-own-install.md) · #58, #59
