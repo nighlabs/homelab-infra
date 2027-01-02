@@ -3,6 +3,8 @@
 # version inventory/nodes.yml gives it (`k3s_version:`, else k3s_version_default).
 # Patches don't need this: nodes fetch those themselves (ADR-0030).
 #
+# ⚠ UNTESTED on a real cluster. Run it on testnode first.
+#
 #   1. Checks only, changes nothing:
 #        ansible-playbook playbooks/upgrade-k3s.yml -e cluster_filter=nc-prod -e check_only=true
 #   2. The control plane, after a Proxmox snapshot of its VM:

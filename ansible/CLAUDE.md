@@ -286,7 +286,8 @@ Each of these produced a *silent-wrong* result, not a loud failure.
 - **`MatchPattern=` in `[Target]`** of `k3s-sysupdate.conf.j2` — sysupdate logs
   a harmless "lacks MatchPattern" warning each run; adding it explicitly
   silences it and drops the reliance on a default.
-- **Tests still owed:** the real API blip during a Proxmox HA restart of the CP
+- **Tests still owed:** `upgrade-k3s.yml` and its rollback, never run on a real
+  cluster (ADR-0052; needs Calico 3.33 first, not urgent); the real API blip during a Proxmox HA restart of the CP
   VM. (The ceph-csi PVC test is **done** — both classes provision, mount and
   reclaim; krbd maps `imageFeatures: layering` on Flatcar 6.12.102. Worklog
   2026-09-07.)

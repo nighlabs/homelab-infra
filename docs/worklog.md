@@ -13,6 +13,23 @@ and private-range ASNs are fine.
 
 ---
 
+## 2027-01-01 — Playbook for in-place k3s minor upgrades: written, UNTESTED on a cluster
+
+**Related:** [ADR-0052](decisions/0052-k3s-minor-upgrades-in-place.md)
+
+`ansible/playbooks/upgrade-k3s.yml` has **not been run on a real cluster**, and neither has the
+rollback in `ansible/README.md`. Not urgent: moving apps to `nc-prod` does not wait for it.
+
+- **Tested:** 14 scenarios against stand-ins for `ssh` and `kubectl`, covering normal runs, a
+  failed drain and each refusal. The control plane's scripts also ran on copies of
+  `nc-prod-c1`'s files, with the reboot faked.
+- **Found that way, and fixed:** the wait for ready pods used a filter option that does not
+  exist, and the check for removed APIs never matched anything.
+- **Owed:** Calico 3.33, then 1.36 → 1.37 on testnode, a rollback there, and a volume test on
+  both StorageClasses.
+
+---
+
 ## 2027-01-01 — Rebooting nodes leave web traffic first; CoreDNS runs two copies
 
 **Related:** [ADR-0030](decisions/0030-flatcar-os-update-policy.md) · #67 · #68

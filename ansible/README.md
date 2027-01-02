@@ -479,8 +479,11 @@ share. On pfSense, add the node's `neighbor` line and put it in **both** node al
 Patches arrive by themselves. This is for a new **minor**, such as 1.36 to 1.37
 (ADR-0052). Do testnode first, then `nc-prod`.
 
+⚠ **Untested:** the playbook has not been run on a real cluster yet.
+
 1. Read the "Urgent Upgrade Notes" in the Kubernetes changelog for that minor. Upgrade Calico
    first if it isn't tested with it, and add the minor to `min_calico` in the playbook.
+   Check that the ceph-csi version in use supports it too; the playbook does not.
 2. Set `k3s_version: "v1.37.4+k3s1"` on the cluster in `inventory/nodes.yml`.
 3. Run the checks. They change nothing:
    ```bash
@@ -494,7 +497,10 @@ Patches arrive by themselves. This is for a new **minor**, such as 1.36 to 1.37
    ```bash
    uv run ansible-playbook playbooks/upgrade-k3s.yml -e cluster_filter=nc-prod -e upgrade_workers=true
    ```
-6. Delete the snapshot, and `/var/lib/rancher/k3s-upgrade-backup` on the control plane.
+6. Test storage, on testnode before touching `nc-prod`: on **both** StorageClasses, create a
+   small volume, write a file, restart the pod, and read the file back. Ready ceph-csi pods
+   don't prove that a volume mounts.
+7. Delete the snapshot, and `/var/lib/rancher/k3s-upgrade-backup` on the control plane.
 
 If it stops partway, fix that node, uncordon it, and run the same command again.
 
