@@ -15,7 +15,7 @@ spec:
     # new minor is a deliberate bump, and ⚠ one-way: the operator refuses to
     # downgrade a minor (ADR-0049).
     # renovate: datasource=github-releases depName=flux-distribution packageName=fluxcd/flux2 extractVersion=^v(?<version>\d+\.\d+)\.\d+$
-    version: "2.9.x"
+    version: "2.10.x"
     registry: ghcr.io/fluxcd
     # With this set, the operator checks upstream for patches instead of being
     # limited to the versions built into its own image.
