@@ -240,7 +240,8 @@ agent-token: <per-cluster agent token>   # what workers join with
 # node-taint: control-plane=true:NoSchedule   (control-plane role only)
 ```
 
-**CoreDNS** and **metrics-server** stay. There is **no kube-proxy** — Calico's
+**CoreDNS** and **metrics-server** stay; Flux sets CoreDNS to two copies, one on an
+all-in-one cluster. There is **no kube-proxy** — Calico's
 eBPF dataplane replaces it ([ADR-0024](decisions/0024-calico-ebpf-dataplane-no-kube-proxy.md)).
 Workers get only the server URL, the agent token and their `node-ip`
 (`k3s-agent-config.yaml.j2`), and run `k3s-agent.service`. The agent token can't
