@@ -834,6 +834,9 @@ Tracked with status **Open** or **Proposed** in the
 
 - WireGuard or Tailscale for remote admin access
   ([ADR-0042](decisions/0042-cloudflare-by-default-no-split-dns.md)).
+- Alerts to Matrix plus an outside heartbeat
+  ([ADR-0050](decisions/0050-alerts-to-matrix-with-an-outside-heartbeat.md)), and a daily
+  scan for urgent CVEs ([ADR-0051](decisions/0051-daily-image-scan-for-urgent-cves.md)).
 - Dropping Helm for Calico in favour of a manifest install
   ([ADR-0029](decisions/0029-drop-helm-for-calico.md)).
 - Rendering the vendored CRDs (Calico, Gateway API, ceph-csi, ~5 MB) at OCI

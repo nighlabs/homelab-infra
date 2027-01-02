@@ -79,6 +79,8 @@ Rules:
 | [0047](0047-separate-k3s-agent-token.md) | 2027-01-01 | Workers join with a separate k3s agent token; the server token stays on servers | Accepted, verified on `nc-prod`; extends 0026 |
 | [0048](0048-privileged-controllers-on-the-control-plane.md) | 2027-01-01 | Controllers that can take over the cluster stay off the workers | Accepted, verified on both clusters; extends 0047 |
 | [0049](0049-flux-manages-its-own-install.md) | 2027-01-01 | Flux manages its own install after Ansible primes it; patches stay automatic | Accepted, verified |
+| [0050](0050-alerts-to-matrix-with-an-outside-heartbeat.md) | 2027-01-01 | Alerts go to Matrix, and an outside service notices silence | **Proposed**; a first step ahead of 0014 |
+| [0051](0051-daily-image-scan-for-urgent-cves.md) | 2027-01-01 | A daily scan of running images, reporting only urgent CVEs | **Proposed** |
 
 ### Open questions without a record yet
 
