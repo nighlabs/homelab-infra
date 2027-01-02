@@ -13,6 +13,41 @@ and private-range ASNs are fine.
 
 ---
 
+## 2027-01-01 — Flux manages its own install
+
+**Related:** [ADR-0049](decisions/0049-flux-manages-its-own-install.md) · #58, #59
+
+The flux-operator had fallen seven minors behind (0.58.0, with 0.65.0 available),
+because merging its update changed nothing until someone ran `flux-bootstrap.yml`. The
+operator release and the `FluxInstance` now live in `gitops/flux/` and Flux manages
+both. No versions changed, to keep this apart from the first upgrade.
+
+| Check | testnode | nc-prod |
+|---|---|---|
+| Flux adopted its own install; still 2.9.6 | yes, in under 30 s | yes, in under 30 s |
+| Pods restarted | flux-operator only | flux-operator only |
+| Flux tiers Ready, signature verified | 6 of 6 (`latest`) | 6 of 6 (`stable`, same digest `sha256:987637b1…`) |
+| A normal `flux-bootstrap.yml` run skips the install | yes | not run |
+| Recovery run (`flux_force_prime=true`) | yes, after two fixes | not run |
+| From-scratch build | yes, 9 minutes | not run |
+
+On the new testnode, `ceph-rbd` and `cephfs` data written by one pod was intact in a
+second, HTTPS had a valid chain, BGP was up, and all three platform secrets synced.
+
+**The recovery run failed the first time (#59):**
+- Helm 4 refused to overwrite fields that helm-controller owned after the adoption. It
+  now forces them, on recovery runs only.
+- With the operator and helm-controller scaled to zero, the play still reported success.
+  The chart doesn't reset the replica count, and the `FluxInstance` kept its last Ready
+  status with nothing running to update it. Recovery now starts the operator, and every
+  run checks that Flux's pods are running.
+
+**Lesson:** a Ready condition is only as fresh as the controller that writes it.
+
+**Not tested:** Flux upgrading the operator to a new version, and a Flux minor upgrade.
+
+---
+
 ## 2027-01-01 — only `gitops-artifact.yml` on `main` can sign for the clusters
 
 **Related:** [ADR-0028](decisions/0028-gitops-delivery-signed-oci-syncless-fluxinstance.md) · #56
